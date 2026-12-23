@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FA4 Invoice Auditor: Team Preparation</title>
+<link rel="stylesheet" href="assets/style.css">
+<script>
+  // Apply the saved theme before the page paints, so there is no flash.
+  (function () {
+    var t = localStorage.getItem("fa4prep.theme");
+    if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" id="menuBtn" aria-label="Open sections" hidden>☰</button>
+  <a href="#/" class="brand">FA4 Prep</a>
+  <div class="progress-wrap" id="progressWrap" hidden>
+    <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+    <span class="progress-text" id="progressText"></span>
+  </div>
+  <button class="theme-btn" id="themeBtn" aria-label="Switch light or dark mode" title="Light / dark mode">☾</button>
+</header>
+<div id="app"></div>
+<noscript><p style="padding:2rem">This guide needs JavaScript enabled.</p></noscript>
+<script src="content/common.js"></script>
+<script src="content/rishabh.js"></script>
+<script src="content/member2.js"></script>
+<script src="content/member3.js"></script>
+<script src="content/member4.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

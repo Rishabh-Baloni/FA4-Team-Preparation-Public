@@ -1,0 +1,17 @@
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+.idea/
+
+# Secrets (none are needed by this site)
+.env
+.env.*
+
+# Local tooling and logs
+node_modules/
+__pycache__/
+*.log
+tmp/
