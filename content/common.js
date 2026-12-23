@@ -1,36 +1,46 @@
 window.FA4 = { members: [] };
 window.FA4.common = {
   title: "FA4 Invoice Auditor: team preparation",
-  lead: "One place to learn your part of the FA4 Invoice Auditor and get ready for the presentation and viva. Pick your card, then work through the eight sections in order. Your progress is saved in this browser.",
-  overview: `
-<h2>What the Invoice Auditor does</h2>
-<p>Vendors send invoices as PDF, Word or scanned images, in English, German or Spanish. The auditor picks each file up from a watched folder, reads the text (using OCR for scans), translates it into English, checks the numbers and required fields, compares the invoice with the company's ERP data (purchase orders, vendors, SKUs), and writes a JSON and HTML audit report with a recommendation: approve, manual review or reject. A person then reviews the result in a Streamlit dashboard, corrects values if needed, and signs off. They can also ask questions about the invoices in plain English ("Why was INV-1004 flagged?").</p>
+  lead: "Learn your part of the project, then practise the presentation and the viva. Pick your card. Progress is saved in this browser.",
+  cardNote: "Each guide has eight short sections: responsibilities, files, walkthrough, flow, concepts, presentation, viva and a quick revision sheet.",
 
-<h2>FA3 compared with FA4</h2>
-<table>
-<tr><th>Area</th><th>FA3 (already existed)</th><th>What FA4 added</th></tr>
-<tr><td>Processing</td><td>Extraction, translation, validation rules, ERP mock service, report writing, a basic RAG graph</td><td>The full LangGraph audit graph, saved after every step in <b>PostgreSQL checkpoints</b>, so it can resume after a crash</td></tr>
-<tr><td>Agents and tools</td><td>Plain Python functions</td><td>Every agent tool published on an <b>MCP</b> server. The Translation and Reporting agents run on <b>Google ADK</b> and are called over <b>A2A</b></td></tr>
-<tr><td>Models</td><td>Direct LangChain provider classes</td><td>One <b>LiteLLM gateway</b> for every model call, with model roles and YAML <b>prompt templates</b></td></tr>
-<tr><td>Questions</td><td>A RAG graph with a Reflection Agent (RAG Triad, threshold 0.7, up to 3 retries) and simple SQL answers</td><td>A <b>router</b> (SQL, RAG or conversational) with a guarded text-to-SQL path, invoice references resolved from the database, answers checked against verified facts, and retries guided by the weakest <b>triad</b> score</td></tr>
-<tr><td>Safety and visibility</td><td>None</td><td><b>Guardrails</b> (prompt injection, SQL guard, number integrity, masking) and <b>Langfuse</b> tracing with an Observability page</td></tr>
-</table>
+  about: `
+<p>The Invoice Auditor checks vendor invoices automatically and prepares each one for a person's decision. Invoices arrive as PDF, Word files or scans, in English, German or Spanish. The system reads them, translates them to English, checks the figures and required fields, compares them with the company's ERP records, and writes a report with a recommendation. A reviewer makes the final decision on the dashboard, and can ask questions about the invoices in plain English.</p>`,
+  lifecycle: [
+    ["Arrives", "Dropped into the watched folder. Duplicates are skipped."],
+    ["Audited", "Read, translated, checked against the rules and the ERP."],
+    ["Recommended", "A report recommends approve, review or reject."],
+    ["Reviewed", "Flagged invoices are corrected and re-checked, up to 3 times.", true],
+    ["Decided", "A person approves or rejects. Overrides need a reason.", true]
+  ],
+  lifeNote: `<p class="muted" style="font-size:15px">The system never rejects an invoice on its own. It recommends, and a person decides.</p>`,
 
-<h2>How the FA4 pieces work together</h2>
-<p>The invoice audit runs left to right through the centre. Colours show who presents each part.</p>
-{{ARCH}}
+  compareLead: "<p>FA4 built on a working FA3 system. Be precise about which parts are new: examiners check this.</p>",
+  compare: [
+    ["Processing", "Extraction, translation, validation rules, ERP mock service, report writing",
+      ["The full LangGraph audit graph (9 steps)", "A <b>PostgreSQL checkpoint</b> after every step, so an audit resumes after a crash", "Live progress from real state"]],
+    ["Agents and tools", "Plain Python functions",
+      ["All 11 agent tools on one <b>MCP</b> server", "Translation and Reporting agents on <b>Google ADK</b>, called over <b>A2A</b>"]],
+    ["Models", "LangChain provider classes called directly",
+      ["One <b>LiteLLM gateway</b> with four model roles", "Prompts in YAML templates"]],
+    ["Questions", "A RAG graph with a Reflection Agent: RAG Triad, threshold 0.7, up to 3 retries. Simple SQL answers.",
+      ["A <b>router</b>: SQL, RAG, comparison or a plain reply", "Invoice references resolved from the database", "Guarded text-to-SQL, answers checked against verified facts", "Retries aimed at the weakest triad score"]],
+    ["Safety and visibility", "None",
+      ["<b>Guardrails</b>: injection checks, SQL guard, figure checks, masking", "Least-privilege database roles", "<b>Langfuse</b> tracing and an Observability page"]]
+  ],
 
-<h2>The running system</h2>
-<p>Docker Compose starts six containers on one network: <code>postgres</code> (system of record: audit data and checkpoints), <code>qdrant</code> (vector index, can be rebuilt from Postgres), <code>redis</code> (caches only), <code>mock-erp</code> (FastAPI ERP service), <code>agent</code> (FastAPI agent API, the workflows, the MCP server and both ADK agents) and <code>streamlit-ui</code> (the dashboard). The dashboard never writes to the database. Every change goes to the agent over HTTP.</p>
-<p class="muted">Docker, Compose and LangGraph basics are not anyone's main topic. Everyone should be able to describe the paragraph above in one minute.</p>
+  archLead: "<p>Start with the simple overview. Switch to the technical view when you need the component names. Select anything to see what it does, why, where it is in the code and who presents it.</p>",
 
-<h2>Presentation order (about 5 minutes each)</h2>
-<ol>
-<li><b>Rishabh</b>: how an audit runs durably (checkpoints, resume, recovery, live progress) and how agents reach their tools over MCP.</li>
-<li><b>Kunal</b>: how two agents built with a different framework (Google ADK) join the workflow over A2A, and how every model call goes through LiteLLM and prompt templates.</li>
-<li><b>Ritin</b>: how a question is answered: reference resolution, SQL/RAG routing, agentic RAG and the RAG Triad gate.</li>
-<li><b>Udit</b>: how the system stays safe and visible: guardrails and Langfuse observability.</li>
-</ol>
-<div class="note">This split decides who <b>presents and explains</b> each topic. It does not change who wrote the code or who makes which Git commits.</div>
-`
+  orderLead: "<p>About 20 minutes in total. Each person hands over to the next with one sentence.</p>",
+  order: [
+    ["0:00–5:00", "rishabh", "How an audit survives failure (checkpoints, resume, recovery, live progress) and how agents reach their tools (MCP)."],
+    ["5:00–10:00", "member2", "How two Google ADK agents join the workflow over A2A, and how every model call goes through LiteLLM and prompt templates."],
+    ["10:00–15:00", "member3", "How Ask AI answers: invoice references, SQL or RAG routing, agentic RAG and the RAG Triad quality gate."],
+    ["15:00–20:00", "member4", "How the system stays safe and visible: guardrails, SQL safety, database permissions and Langfuse."]
+  ],
+  running: `
+<details class="more"><summary>The running system (everyone should be able to say this in one minute)</summary><div class="body">
+<p>Docker Compose starts six containers: <code>postgres</code> (audit data and checkpoints), <code>qdrant</code> (vector index, rebuildable from PostgreSQL), <code>redis</code> (caches only), <code>mock-erp</code> (the ERP service), <code>agent</code> (the FastAPI agent API, both workflows, the MCP server and both ADK agents) and <code>streamlit-ui</code> (the dashboard). The dashboard never writes to the database. Every change goes to the agent over HTTP.</p>
+<p class="muted">This split decides who <b>presents</b> each topic. It does not change who wrote the code or who made which Git commits.</p>
+</div></details>`
 };
