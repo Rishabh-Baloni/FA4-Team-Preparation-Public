@@ -17,7 +17,7 @@ window.FA4.common = {
 </table>
 
 <h2>How the FA4 pieces work together</h2>
-<p>Follow an invoice from top to bottom. The badge shows who presents each part.</p>
+<p>The invoice audit runs left to right through the centre. Colours show who presents each part.</p>
 {{ARCH}}
 
 <h2>The running system</h2>
@@ -34,17 +34,3 @@ window.FA4.common = {
 <div class="note">This split decides who <b>presents and explains</b> each topic. It does not change who wrote the code or who makes which Git commits.</div>
 `
 };
-window.FA4.common.arch = [
-  { label: "1 · Intake", owner: "Rishabh", steps: ["incoming/ folder", "InvoiceMonitor", "MCP tool Invoice-Watcher"] },
-  { label: "2 · Audit workflow (LangGraph)", owner: "Rishabh", steps: ["extract", "translate", "parse", "apply_corrections", "validate_data", "validate_business", "report", "index"],
-    note: "A checkpoint is saved to PostgreSQL (schema <code>langgraph</code>) after every step, so an interrupted audit resumes where it stopped." },
-  { label: "3 · Tools", owner: "Rishabh", steps: ["any workflow step", "ToolBox.run (MCP)", "the tool for its agent role"], note: "11 tools on one in-process MCP server." },
-  { label: "4 · Cross-framework agents", owner: "Kunal", steps: ["translate / report step", "A2A message", "ai:Google ADK agent", "MCP Lang-Bridge / Insight-Reporter"] },
-  { label: "5 · Model calls", owner: "Kunal", steps: ["any step that needs a model", "LiteLLM gateway", "ai:Bedrock or Groq"], note: "Prompts come from <code>prompts.yaml</code> and <code>personas.yaml</code>." },
-  { label: "6 · Search index", owner: "Ritin", steps: ["index step", "db:Qdrant vector index"] },
-  { label: "7 · Ask AI", owner: "Ritin", steps: ["question", "resolve invoices", "route", "SQL, RAG or general answer"] },
-  { label: "RAG loop", owner: "Ritin", sub: true, steps: ["retrieve", "augment", "generate", "reflect"],
-    note: "Shown only if the RAG Triad average is above 0.7. Otherwise the search is improved and retried, up to 3 times." },
-  { label: "8 · Guardrails, around every step", owner: "Udit", set: true, steps: ["question injection block", "document injection flag", "SQL guard", "figure checks", "masking"] },
-  { label: "9 · Langfuse tracing", owner: "Udit", set: true, steps: ["one trace per audit or question", "a span per step, tool, agent and model call"] }
-];

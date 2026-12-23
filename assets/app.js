@@ -85,7 +85,7 @@
         (done ? '<p class="done">' + done + " of 8 sections complete</p>" : "") +
         '<a class="btn" href="#/m/' + m.id + '/1">' + (done ? "Continue" : "Start learning") + "</a></article>";
     }).join("");
-    app.innerHTML = '<main class="home"><h1>' + c.title + '</h1><p class="lead">' + c.lead + '</p><div class="cards">' + cards + "</div>" + c.overview.replace("{{ARCH}}", chartHTML(c.arch)) + "</main>";
+    app.innerHTML = '<main class="home"><h1>' + c.title + '</h1><p class="lead">' + c.lead + '</p><div class="cards">' + cards + "</div>" + c.overview.replace("{{ARCH}}", window.archSVG()) + "</main>";
     window.scrollTo(0, 0);
   }
 
