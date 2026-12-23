@@ -1,4 +1,4 @@
-/* Home page architecture: a simple overview (Level 1, HTML) and a technical view (Level 2, inline SVG).
+/* Home page architecture: a simple overview, the deployed containers (both HTML) and a technical view (inline SVG).
    Clicking any component opens an explanation panel: what it does, why, where in the code, and who presents it.
    Colours come from CSS variables, so both views follow the light and dark theme. Presenters: r Rishabh, k Kunal, t Ritin, u Udit, x shared. */
 (function () {
@@ -11,77 +11,77 @@
   /* ---------- explanations: [title, presenter, what, why, where in code, link] ---------- */
   var INFO = {
     /* Level 1 */
-    l_intake: ["Intake", "r", "Invoice files are dropped into a watched folder. Each new file is fingerprinted, so the same invoice is never audited twice, and its audit starts automatically.",
-      "Files arrive without anyone pressing a button, and copies under a different name must not create a second audit.", "<code>InvoiceMonitor</code> in <code>backend/workflow.py</code>", "#/m/rishabh/3/2"],
-    l_processing: ["Reading and translation", "k", "The text is read from the PDF, Word file or scan (OCR for scans), translated into English if needed, and the invoice fields are picked out.",
-      "Every later check works on clean English fields, whatever language the vendor used.", "<code>extract</code>, <code>translate</code>, <code>parse</code> steps of <code>AuditWorkflow</code>. Translation runs in the ADK Translation Agent.", "#/m/member2/4"],
-    l_validation: ["Validation", "r", "Data checks (required fields, arithmetic, OCR confidence) and business checks against the ERP (purchase orders, vendors, SKUs). The rules themselves come from FA3.",
-      "Problems become findings with a severity, which decide the recommendation.", "<code>validate_data</code> and <code>validate_business</code> steps, rules in <code>config/rules.yaml</code>", "#/m/rishabh/4"],
-    l_report: ["Report and recommendation", "k", "A JSON and HTML report with the findings, a written summary and a recommendation: approve, review or reject.",
-      "The reviewer sees one clear explanation of what was checked and why.", "<code>report</code> step. The Reporting Agent (Google ADK) runs <code>Insight-Reporter</code>.", "#/m/member2/4"],
+    l_intake: ["Intake", "x", "Invoice files are dropped into a watched folder. Each new file is fingerprinted, so the same invoice is never audited twice, and its audit starts automatically.",
+      "Files arrive without anyone pressing a button, and copies under a different name must not create a second audit.", "<code>InvoiceMonitor</code> in <code>backend/workflow.py</code>", "#/shared/processing"],
+    l_processing: ["Reading and translation", "r", "The text is read from the PDF, Word file or scan (OCR for scans), translated into English if needed, and the invoice fields are picked out.",
+      "Every later check works on clean English fields, whatever language the vendor used.", "<code>extract</code>, <code>translate</code>, <code>parse</code> steps of <code>AuditWorkflow</code>. Translation runs in the ADK Translation Agent.", "#/m/rishabh/3"],
+    l_validation: ["Validation", "x", "Data checks (required fields, arithmetic, OCR confidence) and business checks against the ERP (purchase orders, vendors, SKUs). The rules themselves come from FA3.",
+      "Problems become findings with a severity, which decide the recommendation.", "<code>validate_data</code> and <code>validate_business</code> steps, rules in <code>config/rules.yaml</code>", "#/shared/workflow"],
+    l_report: ["Report and recommendation", "r", "A JSON and HTML report with the findings, a written summary and a recommendation: approve, review or reject.",
+      "The reviewer sees one clear explanation of what was checked and why.", "<code>report</code> step. The Reporting Agent (Google ADK) runs <code>Insight-Reporter</code>.", "#/m/rishabh/3"],
     l_review: ["Human review and sign-off", "x", "Flagged invoices wait in the Review Queue, where a reviewer corrects values and re-validates (up to 3 attempts) or recommends rejection. Every invoice ends with a person's final decision in Reports &amp; Sign-Off.",
-      "The system only recommends. It never rejects an invoice on its own. A person decides, and overriding a recommendation needs a reason.", "Dashboard pages, agent routes <code>/invoices/{id}/decision</code> and <code>/recommend-reject</code>. Re-validation runs get their own checkpoint thread (Rishabh).", "#/m/rishabh/3/0"],
-    l_pg: ["PostgreSQL", "r", "The system of record: invoices, findings, reports, human decisions, and the workflow checkpoints saved after every step.",
-      "Everything durable lives here, so a restart loses nothing.", "<code>backend/database.py</code>, schemas <code>audit</code> and <code>langgraph</code>", "#/m/rishabh/3/1"],
+      "The system only recommends. It never rejects an invoice on its own. A person decides, and overriding a recommendation needs a reason.", "Dashboard pages, agent routes <code>/invoices/{id}/decision</code> and <code>/recommend-reject</code>. Each re-validation run gets its own checkpoint thread.", "#/shared/review"],
+    l_pg: ["PostgreSQL", "x", "The system of record: invoices, findings, reports, human decisions, and the workflow checkpoints saved after every step.",
+      "Everything durable lives here, so a restart loses nothing.", "<code>backend/database.py</code>, schemas <code>audit</code> and <code>langgraph</code>", "#/shared/storage"],
     l_qdrant: ["Qdrant search index", "t", "A searchable copy of each invoice's text and report, stored as vectors for Ask AI.",
-      "Explanation questions need the report text, found by meaning rather than by exact words. The index can be rebuilt from PostgreSQL.", "<code>VectorIndex</code> in <code>backend/rag.py</code>", "#/m/member3/3/5"],
+      "Explanation questions need the report text, found by meaning rather than by exact words. The index can be rebuilt from PostgreSQL.", "<code>VectorIndex</code> in <code>backend/rag.py</code>", "#/m/member3/4/6"],
     l_ask: ["Ask AI", "t", "Questions in plain English. The system finds which invoices are meant, then answers with an exact database query, a checked search over the reports, or a simple reply.",
-      "Auditors get exact numbers and explained decisions without writing SQL, and unchecked answers are not shown.", "<code>QueryWorkflow</code> in <code>backend/query.py</code>, <code>RagPipeline</code> in <code>backend/rag.py</code>", "#/m/member3/4"],
+      "Auditors get exact numbers and explained decisions without writing SQL, and unchecked answers are not shown.", "<code>QueryWorkflow</code> in <code>backend/query.py</code>, <code>RagPipeline</code> in <code>backend/rag.py</code>", "#/m/member3/3"],
     l_cross: ["Safety checks and tracing", "u", "Guardrails check untrusted input and model output at every entry and exit point. Langfuse records each audit and question as a trace.",
-      "An audit tool must not act on manipulated text or invented numbers, and the team must be able to see what ran and where it failed.", "<code>guardrails.py</code>, the SQL guard in <code>query.py</code>, <code>observability.py</code>", "#/m/member4/4"],
+      "An audit tool must not act on manipulated text or invented numbers, and the team must be able to see what ran and where it failed.", "<code>guardrails.py</code>, the SQL guard in <code>query.py</code>, <code>observability.py</code>", "#/m/member4/3"],
 
     /* Level 2 */
     folder: ["Incoming folder", "x", "The folder vendors' invoices are copied into (PDF, DOCX, images).", "It is the only way invoices enter the system.", "Mounted at <code>incoming/</code> in the agent container", null],
-    monitor: ["InvoiceMonitor", "r", "A background thread that lists new files through the MCP tool <code>Invoice-Watcher</code>, fingerprints them (SHA-256), skips duplicates and starts the audit. On start-up it first recovers audits that a crash interrupted.",
-      "Without it, a crash would leave invoices half-audited and nobody would notice.", "<code>backend/workflow.py</code> <code>InvoiceMonitor</code> (lines 1132–1299): <code>scan_once</code>, <code>_handle</code>, <code>retry</code>, <code>recover_interrupted</code>", "#/m/rishabh/3/2"],
-    wf: ["AuditWorkflow (LangGraph)", "r", "The audit as a graph of nine steps sharing one state. A new file runs extract → translate → parse. A re-validation starts at load_extracted. Both then run the same five steps.",
-      "A graph with a checkpointer can stop after any step and continue from there later.", "<code>backend/workflow.py</code> <code>_build</code> (lines 866–888)", "#/m/rishabh/3/0"],
-    n_extract: ["extract", "r", "Reads the text of the file (OCR for scans) through the MCP tool <code>Data-Harvester</code>.", "First step of a new audit.", "<code>_extract</code>, tool <code>_data_harvester</code> (workflow.py 711–718)", "#/m/rishabh/3/4"],
-    n_translate: ["translate", "k", "Hands the text to the Google ADK Translation Agent over A2A. The agent runs the MCP tool <code>Lang-Bridge</code>. A guardrail lowers confidence if a figure is lost in translation.",
-      "Every later check needs English text.", "<code>_translate</code> (workflow.py 902–909) calls <code>self._delegate(\"Translation Agent\", ...)</code>", "#/m/member2/3/2"],
-    n_parse: ["parse", "k", "Picks the invoice fields out of the text with rules. If required fields are still missing, it asks the reasoning model through the gateway. For scans, the vision model double-checks the page.",
-      "Validation needs structured fields, not free text.", "<code>_parse</code> (workflow.py 911–918)", "#/m/member2/3/5"],
-    n_load: ["load_extracted", "r", "Start of a re-validation: loads the stored text instead of reading the file again, and re-translates through the Translation Agent if needed.",
-      "After a reviewer corrects values, the checks run again without repeating OCR. Each run has its own thread <code>invoice-&lt;id&gt;-run-&lt;n&gt;</code>.", "<code>_load_extracted</code> (workflow.py 965), <code>revalidate</code> (792–800)", "#/m/rishabh/3/0"],
-    n_apply: ["apply_corrections", "r", "Applies the reviewer's corrections on top of the parsed values.", "Checks must run on the corrected invoice.", "<code>_apply_corrections</code> (workflow.py 995)", "#/m/rishabh/4"],
-    n_vdata: ["validate_data", "r", "Runs the data checks through the MCP tool <code>DataCompletenessChecker</code>: required fields, arithmetic, OCR confidence, duplicates. A guardrail adds a finding if the document contains injected instructions.",
-      "Catches wrong or missing data before the ERP is asked.", "<code>_validate_data</code> (workflow.py 1000–1013), tool <code>_completeness_checker</code> (727–751)", "#/m/member4/3/1"],
-    n_vbus: ["validate_business", "r", "Compares the invoice with the ERP (purchase order, vendor, SKUs) through the MCP tool <code>Business-Validation</code>.", "An invoice can be well-formed and still not match what was ordered.", "<code>_validate_business</code> (workflow.py 1015), <code>_business_validation</code> (753)", "#/m/rishabh/4"],
-    n_report: ["report", "k", "Decides the recommendation from the findings, then hands the report to the Google ADK Reporting Agent over A2A, which runs <code>Insight-Reporter</code>. A guardrail replaces a model summary that invents a figure.",
-      "Produces the JSON and HTML report the reviewer reads.", "<code>_report</code> (workflow.py 1018–1079), delegate call at 1055", "#/m/member2/3/2"],
-    n_index: ["index", "t", "Stores the invoice text and report as vectors in Qdrant through the MCP tool <code>Vector-Indexer</code>.", "Makes the invoice searchable for Ask AI.", "<code>_index_invoice</code> (workflow.py 1081), <code>VectorIndex.index_invoice</code> (rag.py 154–185)", "#/m/member3/3/5"],
-    pg: ["PostgreSQL", "r", "Schema <code>langgraph</code> holds the checkpoints: after every step, LangGraph saves the state and the next step. Schema <code>audit</code> holds invoices, findings, reports and decisions.",
-      "Checkpoints must survive a container restart, so they go to the durable database, not memory.", "<code>PostgresCheckpointSaver</code> (database.py 934–953)", "#/m/rishabh/3/1"],
-    erp: ["ERP service", "x", "A FastAPI mock ERP with purchase orders, vendors and SKUs. Built in FA3 and unchanged.", "Business validation needs a source of truth for what was ordered.", "<code>erp/</code> service, called by <code>validate_against_erp</code>", null],
-    adk: ["Google ADK agents over A2A", "k", "The Translation Agent and the Reporting Agent are Google ADK agents. Each runs as an A2A server on 127.0.0.1 (ports 8010 and 8011). The workflow finds them through their agent cards and sends JSON. Each agent runs its MCP tool.",
-      "The brief requires agents from a second framework that communicate over a standard protocol.", "<code>backend/a2a_agents.py</code>: <code>McpToolAgent</code>, <code>AgentServers</code>, <code>A2AClient</code>", "#/m/member2/3/0"],
-    mcp: ["MCP ToolBox", "r", "One in-process MCP server with all 11 agent tools. A caller asks for a tool by agent role, the ToolBox lists the tools, picks the one for that role and calls it with JSON.",
-      "Every agent, including the ADK agents, reaches its tools the same standard way.", "<code>backend/mcp_tools.py</code> (whole file, 111 lines)", "#/m/rishabh/3/3"],
-    gw: ["LiteLLM gateway", "k", "The one place every model call goes through: chat, embeddings and vision. Four model roles (translation, RAG, reasoning, vision), each with its own model setting. Repeated prompts are answered from a Redis cache.",
-      "Switching provider is a settings change, with one place for timeouts, retries, caching and tracing.", "<code>backend/llm.py</code>: <code>LlmGateway</code> (271–384), <code>LiteLLMChat</code> (222–252)", "#/m/member2/3/3"],
-    prov: ["Bedrock or Groq", "k", "The model providers. The model name is <code>&lt;provider&gt;/&lt;model id&gt;</code> from settings.", "Kept outside our code, behind the gateway.", "Settings in <code>.env</code>", "#/m/member2/3/3"],
-    qdrant: ["Qdrant", "t", "The vector index: chunks of invoice text and reports with metadata (invoice, vendor, language, source type).", "Lets Ask AI find text by meaning. It is derived data and can be rebuilt from PostgreSQL.", "<code>VectorIndex</code> (rag.py 115–229)", "#/m/member3/3/5"],
+    monitor: ["InvoiceMonitor", "x", "A background thread that lists new files through the MCP tool <code>Invoice-Watcher</code>, fingerprints them (SHA-256), skips duplicates and starts the audit. On start-up it first recovers audits that a crash interrupted.",
+      "Without it, a crash would leave invoices half-audited and nobody would notice.", "<code>backend/workflow.py</code> <code>InvoiceMonitor</code> (lines 1132–1299): <code>scan_once</code>, <code>_handle</code>, <code>retry</code>, <code>recover_interrupted</code>", "#/shared/recovery"],
+    wf: ["AuditWorkflow (LangGraph)", "x", "The audit as a graph of nine steps sharing one state. A new file runs extract → translate → parse. A re-validation starts at load_extracted. Both then run the same five steps.",
+      "A graph with a checkpointer can stop after any step and continue from there later.", "<code>backend/workflow.py</code> <code>_build</code> (lines 866–888)", "#/shared/workflow"],
+    n_extract: ["extract", "k", "Reads the text of the file (OCR for scans) through the MCP tool <code>Data-Harvester</code>.", "First step of a new audit.", "<code>_extract</code>, tool <code>_data_harvester</code> (workflow.py 711–718)", "#/m/member2/4/1"],
+    n_translate: ["translate", "r", "Hands the text to the Google ADK Translation Agent over A2A. The agent runs the MCP tool <code>Lang-Bridge</code>. A guardrail lowers confidence if a figure is lost in translation.",
+      "Every later check needs English text.", "<code>_translate</code> (workflow.py 902–909) calls <code>self._delegate(\"Translation Agent\", ...)</code>", "#/m/rishabh/4/4"],
+    n_parse: ["parse", "t", "Picks the invoice fields out of the text with rules. If required fields are still missing, it asks the reasoning model through the gateway. For scans, the vision model double-checks the page.",
+      "Validation needs structured fields, not free text.", "<code>_parse</code> (workflow.py 911–918)", "#/m/member3/4/7"],
+    n_load: ["load_extracted", "x", "Start of a re-validation: loads the stored text instead of reading the file again, and re-translates through the Translation Agent if needed.",
+      "After a reviewer corrects values, the checks run again without repeating OCR. Each run has its own thread <code>invoice-&lt;id&gt;-run-&lt;n&gt;</code>.", "<code>_load_extracted</code> (workflow.py 965), <code>revalidate</code> (792–800)", "#/shared/review"],
+    n_apply: ["apply_corrections", "x", "Applies the reviewer's corrections on top of the parsed values.", "Checks must run on the corrected invoice.", "<code>_apply_corrections</code> (workflow.py 995)", "#/shared/review"],
+    n_vdata: ["validate_data", "k", "Runs the data checks through the MCP tool <code>DataCompletenessChecker</code>: required fields, arithmetic, OCR confidence, duplicates. A guardrail adds a finding if the document contains injected instructions.",
+      "Catches wrong or missing data before the ERP is asked.", "<code>_validate_data</code> (workflow.py 1000–1013), tool <code>_completeness_checker</code> (727–751)", "#/m/member2/4/1"],
+    n_vbus: ["validate_business", "k", "Compares the invoice with the ERP (purchase order, vendor, SKUs) through the MCP tool <code>Business-Validation</code>.", "An invoice can be well-formed and still not match what was ordered.", "<code>_validate_business</code> (workflow.py 1015), <code>_business_validation</code> (753)", "#/m/member2/4/1"],
+    n_report: ["report", "r", "Decides the recommendation from the findings, then hands the report to the Google ADK Reporting Agent over A2A, which runs <code>Insight-Reporter</code>. A guardrail replaces a model summary that invents a figure.",
+      "Produces the JSON and HTML report the reviewer reads.", "<code>_report</code> (workflow.py 1018–1079), delegate call at 1055", "#/m/rishabh/4/4"],
+    n_index: ["index", "t", "Stores the invoice text and report as vectors in Qdrant through the MCP tool <code>Vector-Indexer</code>.", "Makes the invoice searchable for Ask AI.", "<code>_index_invoice</code> (workflow.py 1081), <code>VectorIndex.index_invoice</code> (rag.py 154–185)", "#/m/member3/4/6"],
+    pg: ["PostgreSQL", "x", "Schema <code>langgraph</code> holds the checkpoints: after every step, LangGraph saves the state and the next step. Schema <code>audit</code> holds invoices, findings, reports and decisions.",
+      "Checkpoints must survive a container restart, so they go to the durable database, not memory.", "<code>PostgresCheckpointSaver</code> (database.py 934–953)", "#/shared/storage"],
+    erp: ["ERP service", "x", "A FastAPI mock ERP with purchase orders, vendors and SKUs. Built in FA3 and unchanged.", "Business validation needs a source of truth for what was ordered.", "<code>erp/</code> service, called by <code>validate_against_erp</code>", "#/shared/erp"],
+    adk: ["Google ADK agents over A2A", "r", "The Translation Agent and the Reporting Agent are Google ADK agents. Each runs as an A2A server on 127.0.0.1 (ports 8010 and 8011). The workflow finds them through their agent cards and sends JSON. Each agent runs its MCP tool.",
+      "The brief requires agents from a second framework that communicate over a standard protocol.", "<code>backend/a2a_agents.py</code>: <code>McpToolAgent</code>, <code>AgentServers</code>, <code>A2AClient</code>", "#/m/rishabh/4/0"],
+    mcp: ["MCP ToolBox", "k", "One in-process MCP server with all 11 agent tools. A caller asks for a tool by agent role, the ToolBox lists the tools, picks the one for that role and calls it with JSON.",
+      "Every agent, including the ADK agents, reaches its tools the same standard way.", "<code>backend/mcp_tools.py</code> (whole file, 111 lines)", "#/m/member2/4/0"],
+    gw: ["LiteLLM gateway", "t", "The one place every model call goes through: chat, embeddings and vision. Four model roles (translation, RAG, reasoning, vision), each with its own model setting. Repeated prompts are answered from a Redis cache.",
+      "Switching provider is a settings change, with one place for timeouts, retries, caching and tracing.", "<code>backend/llm.py</code>: <code>LlmGateway</code> (271–384), <code>LiteLLMChat</code> (222–252)", "#/m/member3/4/0"],
+    prov: ["Bedrock or Groq", "t", "The model providers. The model name is <code>&lt;provider&gt;/&lt;model id&gt;</code> from settings.", "Kept outside our code, behind the gateway.", "Settings in <code>.env</code>", "#/m/member3/4/0"],
+    qdrant: ["Qdrant", "t", "The vector index: chunks of invoice text and reports with metadata (invoice, vendor, language, source type).", "Lets Ask AI find text by meaning. It is derived data and can be rebuilt from PostgreSQL.", "<code>VectorIndex</code> (rag.py 115–229)", "#/m/member3/4/6"],
     ask: ["Ask AI · QueryWorkflow", "t", "A LangGraph question workflow: check the question, resolve which invoices it names, then route to SQL, RAG, a comparison or a general reply.",
-      "Different questions need different tools. Exact numbers come from SQL, explanations from the reports.", "<code>QueryWorkflow</code> (query.py 654–1259), <code>_build</code> (706–727)", "#/m/member3/3/0"],
-    q_in: ["Question", "t", "Typed on the Ask AI page and streamed to <code>/query/stream</code>, which reports each step live.", "The user sees progress while the answer is checked.", "<code>main.py</code> <code>/query/stream</code>, <code>backend/steps.py</code>", "#/m/rishabh/3/6"],
-    q_guard: ["Injection check", "u", "A question that tries to change the assistant's instructions is refused before any model, database or index sees it.", "Questions are untrusted input.", "<code>find_injection</code> (guardrails.py 47–49), called in <code>QueryWorkflow.ask</code>", "#/m/member4/3/1"],
-    q_resolve: ["resolve", "t", "Looks up which processed invoices the question names (numbers, ids, \"invoice 1004\") in the database. No model guesses an invoice id.", "Wrong invoice ids give confident wrong answers.", "<code>_resolve</code> (query.py 745–815), <code>resolve_invoice_refs</code> (451–515)", "#/m/member3/3/1"],
-    q_compare: ["compare", "t", "Two or more invoices named: a built-in query builds a comparison table and lists the differences. An unknown or ambiguous reference instead gets a clarifying question.", "Comparisons need exact, side-by-side values.", "<code>_compare</code> (query.py 850–887)", "#/m/member3/3/1"],
-    q_route: ["route", "t", "The reasoning model classifies the question as SQL, RAG, BOTH, GENERAL, CLARIFY or OUT_OF_SCOPE. Keyword rules decide if the model is unavailable.", "Each kind of question goes to the method that answers it best.", "<code>_route</code> (query.py 890–926), <code>heuristic_route</code> (294–307)", "#/m/member3/3/0"],
+      "Different questions need different tools. Exact numbers come from SQL, explanations from the reports.", "<code>QueryWorkflow</code> (query.py 654–1259), <code>_build</code> (706–727)", "#/m/member3/4/1"],
+    q_in: ["Question", "x", "Typed on the Ask AI page and streamed to <code>/query/stream</code>, which reports each step live.", "The user sees progress while the answer is checked.", "<code>main.py</code> <code>/query/stream</code>, <code>backend/steps.py</code>", "#/shared/recovery"],
+    q_guard: ["Injection check", "u", "A question that tries to change the assistant's instructions is refused before any model, database or index sees it.", "Questions are untrusted input.", "<code>find_injection</code> (guardrails.py 47–49), called in <code>QueryWorkflow.ask</code>", "#/m/member4/4/1"],
+    q_resolve: ["resolve", "t", "Looks up which processed invoices the question names (numbers, ids, \"invoice 1004\") in the database. No model guesses an invoice id.", "Wrong invoice ids give confident wrong answers.", "<code>_resolve</code> (query.py 745–815), <code>resolve_invoice_refs</code> (451–515)", "#/m/member3/4/2"],
+    q_compare: ["compare", "t", "Two or more invoices named: a built-in query builds a comparison table and lists the differences. An unknown or ambiguous reference instead gets a clarifying question.", "Comparisons need exact, side-by-side values.", "<code>_compare</code> (query.py 850–887)", "#/m/member3/4/2"],
+    q_route: ["route", "t", "The reasoning model classifies the question as SQL, RAG, BOTH, GENERAL, CLARIFY or OUT_OF_SCOPE. Keyword rules decide if the model is unavailable.", "Each kind of question goes to the method that answers it best.", "<code>_route</code> (query.py 890–926), <code>heuristic_route</code> (294–307)", "#/m/member3/4/1"],
     q_sql: ["SQL path", "t", "The model writes one SELECT. The SQL guard checks it, it runs read-only on PostgreSQL, and every number in the written answer is checked against the rows and verified facts. One repair round if it fails.",
-      "Counts, totals and statuses must be exact.", "<code>_sql_generate</code> (984), <code>_sql_execute</code> (1016), <code>_sql_summarize</code> (1055). Guard: Udit.", "#/m/member3/3/2"],
-    q_general: ["general", "t", "Greetings, \"what can you do\", clarifying questions and out-of-scope questions get a plain reply without touching the database or the index.", "No cost and no risk for questions that need no data.", "<code>general</code> node in <code>QueryWorkflow</code>", "#/m/member3/4"],
-    r_retrieve: ["Retrieval Agent", "t", "Embeds the search query and searches Qdrant with filters (MCP tool <code>Semantic-Retriever</code>).", "Finds the text the answer must be based on.", "<code>_retrieve</code> (rag.py 675–681)", "#/m/member3/3/3"],
-    r_augment: ["Augmentation Agent", "t", "Reranks and de-duplicates the chunks and removes lines that look like injected instructions (MCP tool <code>Chunk-Ranker</code>).", "The answer model should see the best, clean context.", "<code>_augment</code> (683–690), <code>_chunk_ranker</code> (594–599)", "#/m/member3/3/3"],
-    r_generate: ["Generation Agent", "t", "Writes the answer from the context through the RAG model (MCP tool <code>Response-Synthesizer</code>).", "Turns the found text into an answer to the question.", "<code>_generate</code> (rag.py 692–696)", "#/m/member3/3/3"],
+      "Counts, totals and statuses must be exact.", "<code>_sql_generate</code> (984), <code>_sql_execute</code> (1016), <code>_sql_summarize</code> (1055). Guard: Udit.", "#/m/member3/4/3"],
+    q_general: ["general", "t", "Greetings, \"what can you do\", clarifying questions and out-of-scope questions get a plain reply without touching the database or the index.", "No cost and no risk for questions that need no data.", "<code>general</code> node in <code>QueryWorkflow</code>", "#/m/member3/3"],
+    r_retrieve: ["Retrieval Agent", "t", "Embeds the search query and searches Qdrant with filters (MCP tool <code>Semantic-Retriever</code>).", "Finds the text the answer must be based on.", "<code>_retrieve</code> (rag.py 675–681)", "#/m/member3/4/4"],
+    r_augment: ["Augmentation Agent", "t", "Reranks and de-duplicates the chunks and removes lines that look like injected instructions (MCP tool <code>Chunk-Ranker</code>).", "The answer model should see the best, clean context.", "<code>_augment</code> (683–690), <code>_chunk_ranker</code> (594–599)", "#/m/member3/4/4"],
+    r_generate: ["Generation Agent", "t", "Writes the answer from the context through the RAG model (MCP tool <code>Response-Synthesizer</code>).", "Turns the found text into an answer to the question.", "<code>_generate</code> (rag.py 692–696)", "#/m/member3/4/4"],
     r_reflect: ["Reflection Agent", "t", "Scores the answer with the RAG Triad (context relevance, groundedness, answer relevance) through the MCP tool <code>RAG-Evaluator</code>. Accepted if the average is above 0.7. Otherwise the query or the answer guidance is changed and it retries, up to 3 times. An answer that never passes is withheld.",
-      "A fluent answer can still be unsupported.", "<code>_reflect</code> (698–721), <code>_route_after_reflection</code> (723–726), <code>TriadEvaluator</code> (391–449)", "#/m/member3/3/4"],
+      "A fluent answer can still be unsupported.", "<code>_reflect</code> (698–721), <code>_route_after_reflection</code> (723–726), <code>TriadEvaluator</code> (391–449)", "#/m/member3/4/5"],
     dash: ["Streamlit dashboard", "x", "Intake, Review Queue, Reports &amp; Sign-Off, Ask AI, plus the Observability page. It never writes to the database. Every change goes to the agent API over HTTP.",
-      "Reviewers make the final decision here.", "<code>frontend/</code>, agent routes in <code>backend/main.py</code>", null],
+      "Reviewers make the final decision here.", "<code>frontend/</code>, agent routes in <code>backend/main.py</code>", "#/shared/review"],
     g_band: ["Guardrails (cross-cutting)", "u", "Deterministic checks where untrusted text enters or model output leaves: injection checks on questions and documents, injected lines removed from retrieved chunks, figure checks on translations and summaries, the SQL guard, and masking of logs and traces. The orange G marks where they run.",
-      "Models can be manipulated and can invent numbers. Plain code cannot be talked out of a decision.", "<code>backend/guardrails.py</code>, SQL guard in <code>query.py</code> (102–184), <code>facts.py</code>", "#/m/member4/3/0"],
+      "Models can be manipulated and can invent numbers. Plain code cannot be talked out of a decision.", "<code>backend/guardrails.py</code>, SQL guard in <code>query.py</code> (102–184), <code>facts.py</code>", "#/m/member4/4/0"],
     l_band: ["Langfuse tracing (cross-cutting)", "u", "Every audit and every question becomes one trace, with spans for each workflow step, tool call, A2A call, ADK agent, model call and guardrail. By default no invoice content is sent.",
-      "To see what ran, in which order, how long it took and where it failed.", "<code>backend/observability.py</code>, read back by <code>langfuse_reader.py</code>", "#/m/member4/3/5"]
+      "To see what ran, in which order, how long it took and where it failed.", "<code>backend/observability.py</code>, read back by <code>langfuse_reader.py</code>", "#/m/member4/4/5"]
   };
 
   function infoHTML(id) {
@@ -108,6 +108,15 @@
       b("l_ask", "wide2", "Ask AI", "Questions answered by SQL, checked search or a reply") +
       b("l_cross", "wide5", "Around every step: safety checks and tracing", "Guardrails on input and output, and a Langfuse trace for each audit and question") +
       "</div>";
+  }
+
+  /* ---------- deployed containers: solid boxes are containers, plain rows are parts inside one ---------- */
+  function containers() {
+    var S = window.FA4.shared;
+    function box(c) { return '<div class="ct"><span class="cn">' + c[0] + "</span><b>" + c[1] + "</b><p>" + c[2] + "</p></div>"; }
+    return '<div class="cts"><div class="ct agent"><span class="cn">agent</span><b>Agent application</b><p>These parts share one container:</p><ul>' + S.agent.map(function (a) { return "<li>" + a + "</li>"; }).join("") + "</ul></div>" +
+      '<div class="ctg">' + S.containers.map(box).join("") + '<div class="ct ext"><span class="cn">outside Docker</span><b>Bedrock or Groq, Langfuse</b><p>Model provider and tracing service, reached by <code>agent</code>.</p></div></div></div>' +
+      '<p class="arch-hint">Solid border = a container started by Docker Compose. Dashed border = an outside service.</p>';
   }
 
   /* ---------- Level 2: technical SVG ---------- */
@@ -204,9 +213,10 @@
 
   function html() {
     return '<div class="arch-tabs" role="tablist" aria-label="Architecture level"><button role="tab" id="tab1" aria-controls="lv1" aria-selected="true" data-lv="1">Simple overview</button>' +
-      '<button role="tab" id="tab2" aria-controls="lv2" aria-selected="false" data-lv="2">Technical view</button><span class="spacer"></span>' +
-      '<button class="btn ghost small" data-full>Open full screen</button></div>' +
+      '<button role="tab" id="tab3" aria-controls="lv3" aria-selected="false" data-lv="3">Containers</button><button role="tab" id="tab2" aria-controls="lv2" aria-selected="false" data-lv="2">Technical view</button><span class="spacer"></span>' +
+      '<button class="btn ghost small" data-full hidden>Open full screen</button></div>' +
       '<div id="lv1" role="tabpanel" aria-labelledby="tab1"><p class="arch-hint">The path of one invoice, left to right. Select a box for details.</p>' + level1() + "</div>" +
+      '<div id="lv3" role="tabpanel" aria-labelledby="tab3" hidden>' + containers() + "</div>" +
       '<div id="lv2" role="tabpanel" aria-labelledby="tab2" hidden><p class="arch-hint">Select any component, step or band for an explanation. On a small screen, scroll the diagram sideways or open it full screen.</p>' +
       '<div class="arch-wrap">' + level2SVG() + "</div>" + LEGEND + "</div>" +
       '<div class="info" id="archInfo" aria-live="polite">' + infoHTML(null) + "</div>" +
@@ -240,6 +250,9 @@
         root.querySelectorAll("[data-lv]").forEach(function (o) { o.setAttribute("aria-selected", String(o === t)); });
         root.querySelector("#lv1").hidden = lv !== "1";
         root.querySelector("#lv2").hidden = lv !== "2";
+        root.querySelector("#lv3").hidden = lv !== "3";
+        root.querySelector("#archInfo").hidden = lv === "3";
+        root.querySelector("[data-full]").hidden = lv !== "2";
       });
     });
     root.querySelector("[data-full]").addEventListener("click", function () {
@@ -252,5 +265,5 @@
     });
   }
 
-  window.FA4Arch = { html: html, bind: bind, info: INFO };
+  window.FA4Arch = { html: html, containers: containers, bind: bind, info: INFO };
 })();

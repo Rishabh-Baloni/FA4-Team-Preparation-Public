@@ -1,439 +1,696 @@
 window.FA4.members.push({
   id: "rishabh",
   name: "Rishabh Baloni",
-  focus: "Checkpointing, recovery and MCP",
-  readMins: 28,
-
-  /* 1. Your responsibilities */
+  focus: "Google ADK agents and A2A communication",
+  share: 35,
+  readMins: 30,
+  pkey: "rishabh.v2",
   resp: {
-    lead: "You explain <b>how an audit survives a failure</b> and <b>how every agent reaches its tools</b>.",
-    what: "<p>An invoice audit is nine steps in a row. After each step the system saves its progress in PostgreSQL. If the agent container stops halfway, it finds the unfinished audit on restart and continues from the last saved step. The dashboard shows live progress by reading the same saved state. All agent tools are published on one MCP server, and the workflow calls them by role.</p>",
-    why: "<p>Some steps call slow or paid services: OCR, a language model, the ERP. Repeating them after a crash costs time and money, and a second translation could even differ from the first. A tool layer with one standard interface lets every agent, including the Google ADK agents, call the same tools.</p>",
-    how: "<p>LangGraph runs the audit as a graph and writes a <b>checkpoint</b> after every step, through our <code>PostgresCheckpointSaver</code>. Each audit has a <b>thread id</b>. Resuming means calling the graph again on that thread with no new input. The <code>ToolBox</code> wraps one in-process MCP server with 11 tools.</p>",
+    lead: "You explain <b>how our agents are built with Google ADK</b> and <b>how they talk to the LangGraph workflow over A2A</b>.",
+    what: "<p>The audit is a LangGraph workflow. Two of its agents, the Translation Agent and the Reporting Agent, are built with a second framework, <b>Google ADK</b>. Each runs as a small <b>A2A</b> server inside the agent container. When the workflow reaches translation or reporting, it finds the right agent by its card, sends a JSON request and waits for a completed task.</p>",
+    why: "<p>The FA4 brief asks for agents built with more than one framework that communicate over the Agent-to-Agent protocol. Two frameworks cannot call each other's objects directly, so they need a neutral contract. A2A is that contract.</p>",
+    how: "<p><code>AuditWorkflow</code> calls a <i>delegate</i>, which at run time is <code>A2AClient.run</code>. The client matches the agent's role against the skills in the agent cards, sends a message, and accepts only a task in state COMPLETED. On the other side ADK's <code>Runner</code> runs our <code>McpToolAgent</code>, which executes one MCP tool and returns its result as JSON.</p>",
     owns: [
-      ["PostgreSQL checkpointing", "Saving the audit's state after every step, in its own schema."],
-      ["Resume and crash recovery", "Finding interrupted audits on start-up and continuing them."],
-      ["Live progress", "Showing which step is running, from real state, not a timer."],
-      ["MCP tool layer", "Publishing the 11 agent tools and calling them by role."]
-    ],
-    status: [
-      ["Audit graph <code>AuditWorkflow</code> with nine steps", "FA4", "FA3 had the helper functions only (translation, rules, report writer)"],
-      ["PostgreSQL checkpoints, resume, <code>recover_interrupted</code>", "FA4", ""],
-      ["Folder monitor with checksums and duplicate skipping", "FA4", ""],
-      ["Live progress (<code>timeline.py</code>, <code>steps.py</code>)", "FA4", ""],
-      ["MCP server with the 11 tools (<code>mcp_tools.py</code>)", "FA4", ""],
-      ["ERP service and <code>config/rules.yaml</code>", "FA3", "unchanged, mention only as context"]
+      ["ADK agent architecture", "<code>McpToolAgent</code>, how it is configured, and why its behaviour is fixed code."],
+      ["Agent lifecycle", "Start-up, sessions, one request, removal of old sessions."],
+      ["Agent Cards and discovery", "What a card says and how an agent is chosen by skill."],
+      ["Cross-framework calls", "The request, the task, the response, and what happens when any of them fails."],
+      ["The two jobs the agents do", "Translation and reporting, from hand-off to saved result."]
     ],
     goals: [
-      "Say what a thread id is and why there are two kinds.",
-      "Walk through a crash in the middle of an audit, step by step.",
-      "Explain how the dashboard knows which step is running.",
-      "Explain how a tool call travels through MCP, and why we use it.",
-      "Name the 11 MCP tools."
+      "Say which agents are ADK, which are LangGraph, and why.",
+      "Draw one A2A call from memory: card, skill match, message, completed task.",
+      "Explain why our ADK agents do not call a model themselves.",
+      "Name the ways a call can fail (agent not started, no matching card, tool error, unfinished task) and what the workflow does.",
+      "Explain how the translation and report results get back into the audit."
     ],
-    note: "Skip LangGraph and Docker basics. One sentence is enough: \"LangGraph runs steps as a graph with shared state.\" Examiners want to hear how <i>our</i> checkpoints and tool calls work."
+    bounds: [
+      ["How the MCP tool is found and run", "member2/4/0", "Kunal"],
+      ["How the model call inside the tool is made", "member3/4/0", "Ritin"],
+      ["How the call appears in Langfuse", "member4/3", "Udit"],
+      ["Checkpoints and resume", "shared:recovery", "Shared"]
+    ],
+    note: "Know this detail well: our ADK agents are <b>deterministic</b>. They run their MCP tool, and the model call happens inside that tool, next to the guardrails. It is a deliberate choice, and evaluators are likely to ask about it."
   },
-
-  /* 2. Files to read */
-  files: [
-    { path: "backend/workflow.py · AuditWorkflow", essential: true, see: 0,
-      purpose: "The audit graph and every method that starts, resumes or inspects a run.",
-      fns: "<code>AuditState</code>, <code>ingest</code>, <code>resume</code>, <code>revalidate</code>, <code>has_pending_steps</code>, <code>run_state</code>, <code>_config</code>, <code>_lock_for</code>, <code>_build</code>",
-      lines: "652–670 (state) · 781–815 (entry points) · 858–888 (thread config and graph)" },
-    { path: "backend/database.py · PostgresCheckpointSaver", essential: true, see: 1,
-      purpose: "Our small subclass of LangGraph's official Postgres checkpointer.",
-      fns: "<code>CHECKPOINT_TABLES</code>, <code>PostgresCheckpointSaver.__init__</code>, <code>setup</code>",
-      lines: "931–953 only. The rest of the file is the audit repository." },
-    { path: "backend/workflow.py · InvoiceMonitor", essential: true, see: 2,
-      purpose: "Watches the incoming folder, records every file and recovers interrupted audits on start-up.",
-      fns: "<code>sha256_of</code>, <code>_run</code>, <code>scan_once</code>, <code>_handle</code>, <code>_process</code>, <code>retry</code>, <code>recover_interrupted</code>",
-      lines: "1124 · 1161–1169 · 1206–1248 · 1268–1299" },
-    { path: "backend/mcp_tools.py", essential: true, see: 3,
-      purpose: "One in-process MCP server holding every agent tool, and the client code that discovers and calls them.",
-      fns: "<code>ToolBox.register</code>, <code>discover</code>, <code>run</code>, <code>_run</code>",
-      lines: "1–111 (whole file, short)" },
-    { path: "backend/workflow.py · tool registration", essential: true, see: 4,
-      purpose: "Where the six audit tools are registered on the MCP server.",
-      fns: "<code>_register_tools</code>, <code>_data_harvester</code>",
-      lines: "703–718 (the other tool functions follow up to 780)" },
-    { path: "backend/timeline.py", essential: true, see: 5,
-      purpose: "Turns the saved state into the stage-by-stage progress the dashboard draws.",
-      fns: "<code>STAGES</code>, <code>STEPS</code>, <code>build_progress</code>; plus <code>_executing</code>, <code>_step</code>, <code>progress</code> in workflow.py",
-      lines: "19–25 · 148–182; workflow.py 819–855. <code>build_timeline</code> (102–140) is optional." },
-    { path: "backend/steps.py", essential: true, see: 6,
-      purpose: "A tiny announcer that lets the question workflows report each step to a live listener.",
-      fns: "<code>listening</code>, <code>announce</code>, <code>announce_route</code>, <code>announce_attempt</code>, <code>_tell</code>",
-      lines: "1–42 (whole file)" },
-    { path: "backend/main.py", essential: true, see: 7,
-      purpose: "Start-up wiring: checkpointer, MCP server and monitor, plus the progress and retry routes.",
-      fns: "<code>build_services</code>; routes <code>/tools</code>, <code>/processing</code>, <code>/invoices/{id}/progress</code>, <code>/files/{id}/retry</code>, <code>/query/stream</code>",
-      lines: "171–215 · 389–431 · 776–815" },
-    { path: "backend/db/01_roles_and_schemas.sh", essential: false,
-      purpose: "Creates the <code>langgraph</code> schema, owned by the agent's database role.",
-      fns: "<code>CREATE SCHEMA langgraph AUTHORIZATION agent_svc</code>",
-      lines: "28–37" }
-  ],
-
-  /* 3. File walkthrough */
-  walk: [
-    { title: "The audit graph and its checkpoints", file: "backend/workflow.py · AuditWorkflow (652–888)",
-      purpose: "<b>What:</b> the audit as a LangGraph graph of nine steps sharing one state. <b>Why:</b> with a checkpointer attached, LangGraph saves the state after every step, so a run can stop and later continue from the last finished step.",
-      steps: [
-        "<code>_build</code> adds the nine steps. A new file starts at <code>extract → translate → parse</code>. A re-validation starts at <code>load_extracted</code>, using the stored text.",
-        "Both paths then run <code>apply_corrections → validate_data → validate_business → report → index</code>.",
-        "The graph is compiled with our <code>PostgresCheckpointSaver</code>, so a checkpoint is written after every step.",
-        "Every run gets a thread id. <code>ingest</code> uses <code>invoice-&lt;id&gt;</code>. <code>revalidate</code> uses <code>invoice-&lt;id&gt;-run-&lt;n&gt;</code>.",
-        "<code>resume</code> calls the graph with no new input on the same thread, so LangGraph continues where the checkpoint says."
-      ],
-      example: "<p>Invoice 42 crashed after <code>validate_data</code>. Its last checkpoint on thread <code>invoice-42</code> says the next step is <code>validate_business</code>. <code>has_pending_steps(42)</code> is true, so <code>resume(42)</code> runs only <code>validate_business → report → index</code>.</p>",
-      input: "An <code>AuditState</code>: invoice id, file path, checksum, mode (<code>ingest</code> or <code>revalidate</code>).",
-      output: "The final state, rows in the audit schema, and the JSON and HTML report.",
-      fns: [
-        ["_config(thread_id)", "builds <code>{\"configurable\": {\"thread_id\": ...}}</code>, all LangGraph needs to find a run's checkpoints."],
-        ["resume", "<code>graph.invoke(None, config)</code>: no new input, so continue from the saved state."],
-        ["has_pending_steps", "true if a checkpoint exists and still names a next step."],
-        ["revalidate", "a new thread per run number, so every run keeps its own history."],
-        ["_lock_for", "one lock per invoice, so two runs of the same invoice never overlap."]
-      ],
-      code: `
-def ingest(self, *, invoice_id, file_path, checksum):
-    state = {"mode": "ingest", "invoice_id": invoice_id, ...}
-    return self.graph.invoke(state, self._config(f"invoice-{invoice_id}"))
-
-def resume(self, invoice_id):
-    # None = "no new input, continue from the last checkpoint"
-    return self.graph.invoke(None, self._config(f"invoice-{invoice_id}"))
-
-def has_pending_steps(self, invoice_id):
-    snapshot = self.graph.get_state(self._config(f"invoice-{invoice_id}"))
-    return bool(snapshot.values) and bool(snapshot.next)`,
-      tech: "<p>Shortened excerpt. Each step returns only the keys it adds (<code>extraction</code>, <code>language</code>, <code>data_result</code>, ...). LangGraph merges them into the state before saving. <code>run_state</code> reads one run's saved values for the execution timeline and checks the stored run number, so it never shows another run's values.</p>",
-      takeaway: "The thread id is the key to everything. One thread per run, a checkpoint after every step, and resume is <code>invoke(None, config)</code>." },
-
-    { title: "Where checkpoints are stored", file: "backend/database.py · PostgresCheckpointSaver (931–953)",
-      purpose: "<b>What:</b> our subclass of LangGraph's official <code>PostgresSaver</code>. <b>Why:</b> checkpoints must survive a container restart, so they go into PostgreSQL, our durable system of record, not memory.",
-      steps: [
-        "It opens a small connection pool (4 connections) whose sessions use <code>search_path=langgraph</code>.",
-        "So the checkpoint tables live in their own schema, apart from the audit data.",
-        "<code>setup()</code> creates the tables <code>checkpoints</code>, <code>checkpoint_blobs</code> and <code>checkpoint_writes</code>.",
-        "If it finds tables from our earlier hand-written saver, it renames them to <code>legacy_*</code> instead of failing."
-      ],
-      example: "<p>At start-up, main.py runs <code>_check(\"LangGraph checkpoint tables\", checkpointer.setup)</code>. On a fresh database the tables are created. On a restart they already exist and nothing changes.</p>",
-      input: "The database URL from settings.",
-      output: "Three checkpoint tables in schema <code>langgraph</code>, used by the audit graph.",
-      fns: [
-        ["setup", "renames legacy tables if needed, then calls the official setup."],
-        ["close", "closes the pool on shutdown."]
-      ],
-      code: `
-class PostgresCheckpointSaver(PostgresSaver):
-    def __init__(self, url, *, pool_size=4):
-        self._pool = ConnectionPool(..., kwargs={..., "options": "-c search_path=langgraph",
-                                                 "autocommit": True, "prepare_threshold": 0, "row_factory": dict_row})
-        super().__init__(self._pool)`,
-      tech: "<p>Autocommit, <code>prepare_threshold=0</code> and dict rows are what the official saver expects. Using the maintained package instead of our earlier saver removed custom serialisation code and gave us a tested schema.</p>",
-      takeaway: "We use LangGraph's official Postgres saver. Our subclass only adds a pool with its own schema and a safe upgrade path." },
-
-    { title: "The folder monitor and crash recovery", file: "backend/workflow.py · InvoiceMonitor (1132–1299)",
-      purpose: "<b>What:</b> a background thread that notices new invoice files, skips ones already seen, starts their audit, and recovers anything a crash left unfinished. <b>Why:</b> without it, an interrupted audit would stay half-done and nobody would notice.",
-      steps: [
-        "When the thread starts, it first calls <code>recover_interrupted()</code>.",
-        "Then it scans the folder every few seconds. The MCP tool <code>Invoice-Watcher</code> lists only files that have stopped changing, so half-copied files are skipped.",
-        "Each file gets a SHA-256 checksum. Already-recorded files, unsupported types and duplicate content are logged and skipped.",
-        "A new file gets an invoice id and a <code>processing</code> file event, and its audit starts.",
-        "When the audit ends, the event becomes <code>processed</code>, or <code>failed</code> with a short reason and a Retry button."
-      ],
-      example: "<p>The container dies while invoice 42 is in <code>validate_business</code>. On restart, its file event still says <code>processing</code>. <code>recover_interrupted</code> marks it <code>failed</code> (\"Interrupted by a restart; retrying.\") and calls <code>retry</code>, which sees pending steps and resumes.</p>",
-      input: "Files in <code>incoming/</code>.",
-      output: "One <code>audit.file_events</code> row per file, with its final status.",
-      fns: [
-        ["recover_interrupted", "anything still <code>processing</code> at start-up was cut off, so it is marked failed and retried."],
-        ["retry", "resume if a checkpoint has pending steps. Otherwise re-ingest, or fail clearly if the file is gone. Also behind the dashboard's Retry button."],
-        ["_handle", "checksum, duplicate and unsupported checks, then a new invoice id and the audit."],
-        ["activity", "files in progress with their stage progress, recently finished files and waiting files. Served at <code>/processing</code>."]
-      ],
-      code: `
-def retry(self, event_id):
-    ...
-    if self._workflow.has_pending_steps(invoice_id):
-        self._process(new_event, lambda: self._workflow.resume(invoice_id))   # continue
-    elif path.exists():
-        self._process(new_event, lambda: self._workflow.ingest(...))         # start again
-    else:
-        ... status="failed", error="File is no longer in the incoming folder."`,
-      tech: "<p>Re-ingesting keeps the same invoice id, and <code>extract</code> is written to be safe to repeat for that id. Duplicate detection has three layers: an in-memory set per scan, a stored path-plus-checksum check that survives restarts, and a content check that records a <code>duplicate</code> event for identical content under another name.</p>",
-      takeaway: "On restart: processing → failed → retry → resume (or re-ingest, or a clear failure). No person has to notice the crash." },
-
-    { title: "The MCP tool server", file: "backend/mcp_tools.py (1–111)",
-      purpose: "<b>What:</b> one in-process MCP server named <code>invoice-auditor</code> that holds all 11 agent tools. <b>Why:</b> the brief names tools per agent (Invoice-Watcher, Data-Harvester, ...). MCP publishes them with a name, description and JSON schema, so any agent can discover and call them the same way.",
-      steps: [
-        "<code>register</code> publishes a Python function as a tool. The docstring becomes its description, and the agent role is stored in the tool's <code>meta</code>.",
-        "A caller asks for a tool by role, for example <code>tools.run(\"Extractor Agent\", file_path=...)</code>.",
-        "<code>run</code> opens an MCP client on the in-memory transport and lists the tools.",
-        "Exactly one tool must carry that role. It is called with JSON arguments, and its JSON result is returned.",
-        "If the tool raised an exception, the original exception is raised again for the caller."
-      ],
-      example: "<p><code>tools.run(\"Extractor Agent\", file_path=\"incoming/INV_DE_004.pdf\")</code> → list tools → <code>Data-Harvester</code> has <code>meta.agent = \"Extractor Agent\"</code> → <code>call_tool(\"Data-Harvester\", {...})</code> → the extracted text as JSON.</p>",
-      input: "An agent role and keyword arguments.",
-      output: "The tool's structured JSON result, or the tool's own exception.",
-      fns: [
-        ["register(name, agent, fn)", "publishes a function. Registration fails if the return type cannot be sent as JSON."],
-        ["discover", "every tool as a client sees it. Served at <code>GET /tools</code>."],
-        ["run", "discovers by role and calls the tool. Each call is traced as a <code>tool: &lt;role&gt;</code> span."],
-        ["_run", "runs the async client from normal code, in a worker thread if an event loop is already running."]
-      ],
-      code: `
-def run(self, agent, **arguments):
-    async def call():
-        async with Client(self.server) as client:
-            names = [t.name for t in (await client.list_tools()).tools
-                     if (t.meta or {}).get("agent") == agent]
-            if len(names) != 1:
-                return f"Expected one tool for '{agent}', discovered {names or 'none'}", None
-            result = await client.call_tool(names[0], arguments)
-            ...
-            return "", result.structured_content`,
-      tech: "<p>No network port: the in-memory transport means the tools cannot be called from outside the process. Arguments are still real JSON, so a tool can never receive a Python object by accident. MCP itself only reports \"the tool failed\", so a context variable keeps the original exception.</p>",
-      takeaway: "One MCP server, 11 tools, chosen by agent role, JSON in and out, no open port." },
-
-    { title: "Registering the audit tools", file: "backend/workflow.py · _register_tools (703–718)",
-      purpose: "<b>What:</b> the place where the six audit tools become MCP tools. <b>Why:</b> the workflow steps never call these functions directly. They go through the ToolBox.",
-      steps: [
-        "<code>Data-Harvester</code> (Extractor Agent) reads a file.",
-        "<code>Lang-Bridge</code> (Translation Agent) detects the language and translates.",
-        "<code>DataCompletenessChecker</code> (Invoice Data Validation Agent) runs the data checks.",
-        "<code>Business-Validation</code> (Business Validation Agent) compares with the ERP.",
-        "<code>Insight-Reporter</code> (Reporting Agent) writes the report, and <code>Vector-Indexer</code> (Indexing Agent) stores the vectors."
-      ],
-      example: "<p><code>Invoice-Watcher</code> is registered by the monitor, and the four RAG tools by <code>RagPipeline</code>. Together that makes 11.</p>",
-      input: "Methods of the workflow.",
-      output: "Six registered tools on the shared ToolBox.",
-      fns: [
-        ["_data_harvester", "refuses any path outside the incoming folder before reading."],
-        ["self._delegate", "the translate and report steps go through A2A instead (Kunal's part). Everything else calls <code>tools.run</code>."]
-      ],
-      takeaway: "Steps ask for a role, not a function. Translation and reporting are delegated over A2A, and the ADK agents then call the same MCP tools." },
-
-    { title: "Live progress", file: "backend/timeline.py (19–25, 148–182) and workflow.py (819–855)",
-      purpose: "<b>What:</b> the stage-by-stage status the dashboard shows: done, running, next or failed. <b>Why:</b> progress must come from recorded facts, not a timer or an estimate.",
-      steps: [
-        "Every step is wrapped by <code>_step</code>, which notes \"this step started\" in an in-memory map.",
-        "<code>STAGES</code> groups the steps into six stages (Extraction, Translation, Data validation, ERP validation, Reporting, Indexing). <code>STEPS</code> maps each step to its stage.",
-        "<code>progress</code> combines the running step with the checkpoint (<code>graph.get_state</code>).",
-        "<code>build_progress</code> marks each stage. Steps run one after another, so a started step proves the earlier ones finished."
-      ],
-      example: "<p>While <code>translate</code> runs, Extraction is done, Translation is running and the rest are next. When the invoice was already English, the checkpoint values say so, and the stage shows \"No translation needed\".</p>",
-      input: "Mode, the checkpoint's next step and values, and the step that is running now.",
-      output: "<code>{stages: [...], completed_stages, total_stages}</code>",
-      fns: [
-        ["build_progress", "live progress, without durations."],
-        ["_step / _executing / progress", "the start marker and its combination with the checkpoint."],
-        ["build_timeline", "after a run: the stored report and checkpoint combined with the Langfuse trace for timings (optional)."]
-      ],
-      tech: "<p>Why not use only the checkpoint? A checkpoint is written <i>after</i> a step finishes, so during a long step it still shows the previous state. The start marker fills that gap. Only names and statuses leave <code>progress</code>, never invoice values.</p>",
-      takeaway: "Progress = which step started + what the checkpoint confirms. No timers." },
-
-    { title: "Live steps for questions", file: "backend/steps.py (1–42)",
-      purpose: "<b>What:</b> a tiny announcer for the question workflows. <b>Why:</b> an Ask AI question can take several seconds (retrieve, generate, evaluate, maybe retry), and the user should see each step happen.",
-      steps: [
-        "A context variable holds an optional listener.",
-        "Steps of the question and RAG graphs call, for example, <code>announce(\"retrieve\", attempt=2)</code>.",
-        "If someone is listening, the event is passed on. Otherwise nothing happens."
-      ],
-      example: "<p>Events such as <code>{\"event\": \"step\", \"step\": \"generate\", \"attempt\": 1}</code> are streamed line by line by <code>/query/stream</code>.</p>",
-      input: "Step names, attempt numbers, the route and triad scores.",
-      output: "Events for the listener.",
-      fns: [
-        ["listening(listener)", "sets the listener for the length of one question."],
-        ["announce / announce_route / announce_attempt", "the three kinds of event."]
-      ],
-      takeaway: "It never announces the question, prompts, retrieved text or a draft answer, because an answer that fails the quality gate must stay hidden." },
-
-    { title: "Start-up wiring and routes", file: "backend/main.py (171–215, 389–431, 776–815)",
-      purpose: "<b>What:</b> where everything is built and connected at start-up. <b>Why:</b> the dashboard talks to these routes, and a missing dependency should stop start-up with a clear message, not fail at the first invoice.",
-      steps: [
-        "<code>build_services</code> checks each dependency in turn: rules, prompts, folders, PostgreSQL, audit schema, checkpoint tables, Redis, ERP, Qdrant, ADK agents.",
-        "It creates one <code>ToolBox</code> and gives the same one to the workflow, the monitor and the RAG pipeline.",
-        "It starts the A2A agent servers before the monitor starts sending them work."
-      ],
-      example: "<p>If PostgreSQL is down, start-up stops at <code>_check(\"PostgreSQL\", database.ping)</code> with that name in the error. Compose health checks also make the agent wait for a healthy database.</p>",
-      input: "Settings from <code>.env</code>.",
-      output: "The services object and the HTTP API.",
-      fns: [
-        ["GET /tools", "the MCP tools as a client discovers them."],
-        ["GET /processing, GET /invoices/{id}/progress", "live progress, read only."],
-        ["POST /files/{id}/retry", "calls <code>monitor.retry</code>: 404 if unknown, 409 if the file has not failed."],
-        ["POST /query/stream", "answers a question inside <code>listening(...)</code> and streams the events as JSON lines."]
-      ],
-      takeaway: "Fail fast at start-up, one shared ToolBox, and every progress view is read-only." }
-  ],
-
-  /* 4. Execution flow */
-  flows: [
-    { title: "Recovery after a crash",
-      intro: "The question you are most likely to get. Example: the container stops while invoice 42 is in ERP validation.",
-      nodes: [
-        { t: "Steps 1–5 finished and each was saved", tech: "checkpoint per node · schema langgraph", kind: "store", d: "<p><code>extract</code>, <code>translate</code>, <code>parse</code>, <code>apply_corrections</code> and <code>validate_data</code> each wrote a checkpoint. The last one says the next step is <code>validate_business</code>. The file event still says <code>processing</code>.</p>" },
-        { end: "The container stops", kind: "fail", sub: "Compose restarts the agent (restart: on-failure)" },
-        { t: "Start-up checks run again", tech: "build_services · checkpointer.setup()", d: "<p>The checkpoint tables already exist, so nothing changes. The monitor thread starts.</p>" },
-        { t: "Find work that was cut off", tech: "recover_interrupted", d: "<p>The first thing the monitor does: select file events still marked <code>processing</code>. Nothing can really be running yet, so each is marked <code>failed</code> (\"Interrupted by a restart; retrying.\") and passed to <code>retry</code>.</p>" },
-        { t: "Is there a saved next step?", tech: "retry → has_pending_steps → graph.get_state", d: "<p>A new file event is created. The checkpoint for thread <code>invoice-42</code> has values and <code>next = (\"validate_business\",)</code>.</p>" },
-        { branch: [
-          { label: "Yes: a checkpoint has a next step", nodes: [
-            { t: "Continue from that step", tech: "resume → graph.invoke(None, config)", d: "<p>LangGraph loads the saved state and runs <code>validate_business → report → index</code>. OCR, translation and parsing are not repeated: no extra model cost, no different translation.</p>" },
-            { end: "Audit completes", sub: "file event: processed" } ] },
-          { label: "No checkpoint, file still there", nodes: [
-            { t: "Start the audit again", tech: "ingest (same invoice id)", d: "<p>The crash happened before the first save. <code>extract</code> is safe to repeat for the same invoice id.</p>" },
-            { end: "Audit completes", sub: "file event: processed" } ] },
-          { label: "File was removed", nodes: [
-            { end: "Fails with a clear reason", kind: "fail", sub: "\"File is no longer in the incoming folder.\"" } ] }
-        ] }
-      ],
-      after: "The step that was running at the moment of the crash has no checkpoint yet, so it runs again. That is why steps are written to be safe to repeat." },
-
-    { title: "A new invoice, saved step by step",
-      nodes: [
-        { t: "A file appears in the incoming folder", tech: "InvoiceMonitor.scan_once · MCP Invoice-Watcher", d: "<p><code>Invoice-Watcher</code> returns only files that have not changed for a few seconds, so half-copied files wait.</p>" },
-        { t: "Fingerprint the file", tech: "sha256_of · _handle", d: "<p>A SHA-256 checksum of the file's bytes.</p>" },
-        { branch: [
-          { label: "Seen before", nodes: [{ end: "Skipped", kind: "plain" }] },
-          { label: "Same content, other name", nodes: [{ end: "duplicate event", kind: "warn", sub: "points to the first invoice" }] },
-          { label: "Unsupported type", nodes: [{ end: "unsupported event", kind: "warn" }] },
-          { label: "New", nodes: [{ t: "New invoice id, event: processing", tech: "file_events row" }] }
-        ] },
-        { t: "Run the audit on thread invoice-&lt;id&gt;", tech: "AuditWorkflow.ingest", d: "<p>Holds the invoice's lock and calls <code>graph.invoke(state, config)</code>.</p>" },
-        { t: "A step runs, then a checkpoint is saved", tech: "LangGraph + PostgresCheckpointSaver", kind: "store", d: "<p>After each step, LangGraph stores the merged state and the next step in <code>langgraph.checkpoints</code>. Large values go to <code>checkpoint_blobs</code>, pending writes to <code>checkpoint_writes</code>.</p>" },
-        { loop: "Repeat for each of the nine steps" },
-        { branch: [
-          { label: "All steps succeed", nodes: [{ end: "event: processed" }] },
-          { label: "A step raises an error", nodes: [{ end: "event: failed", kind: "fail", sub: "short reason + Retry button" }] }
-        ] }
-      ] },
-
-    { title: "How the dashboard shows live progress",
-      nodes: [
-        { t: "A step starts", tech: "AuditWorkflow._step", d: "<p>Every step is wrapped. When it starts, its name is written into the in-memory <code>_active</code> map for that invoice.</p>" },
-        { t: "The dashboard asks for progress", tech: "GET /processing → monitor.activity()", d: "<p>For each recent file event, <code>workflow.progress(invoice_id)</code> is called.</p>" },
-        { t: "Combine the running step with the checkpoint", tech: "build_progress", d: "<p>The running step's stage is <code>running</code>. Earlier stages are done, with notes from the checkpoint values, for example \"Text read with ocr\".</p>" },
-        { end: "Stages: done · running · next · failed", sub: "names and statuses only, never invoice values" }
-      ] },
-
-    { title: "One MCP tool call",
-      nodes: [
-        { t: "A step needs a tool and asks by role", tech: "self.tools.run(\"Extractor Agent\", file_path=...)", d: "<p>The step names a role, not a function.</p>" },
-        { t: "List the tools on the server", tech: "ToolBox.run → client.list_tools()", d: "<p>An MCP client connects over the in-memory transport.</p>" },
-        { t: "Keep tools whose role matches", tech: "meta.agent == role" },
-        { branch: [
-          { label: "Exactly one match", nodes: [
-            { t: "Call it with JSON", tech: "call_tool(\"Data-Harvester\", {...})", d: "<p>Traced as a <code>tool: Extractor Agent</code> span.</p>" },
-            { branch: [
-              { label: "Tool succeeds", nodes: [{ end: "JSON result returned" }] },
-              { label: "Tool raises", nodes: [{ end: "Original exception re-raised", kind: "fail", sub: "e.g. ValueError for a path outside incoming/" }] }
-            ] } ] },
-          { label: "None or several", nodes: [{ end: "ToolError", kind: "fail", sub: "\"Expected one tool for ...\"" }] }
-        ] }
-      ] }
-  ],
-
-  /* 5. Key concepts */
   concepts: [
-    { name: "Checkpoint", what: "A saved copy of the workflow's state plus the next step to run.", why: "An interrupted audit can continue instead of starting over.", how: "LangGraph writes one after every step of <code>AuditWorkflow</code>, through <code>PostgresCheckpointSaver</code>, into schema <code>langgraph</code>.", ex: "After <code>validate_data</code>, the checkpoint holds the data results and says next = <code>validate_business</code>." },
-    { name: "Thread id", what: "The name a run's checkpoints are stored under.", why: "It is how a run is found again after a restart.", how: "<code>invoice-&lt;id&gt;</code> for the first audit, <code>invoice-&lt;id&gt;-run-&lt;n&gt;</code> for re-validation n.", ex: "The second re-validation of invoice 42 runs on <code>invoice-42-run-2</code>, so the first audit's history stays intact." },
-    { name: "Resume", what: "Calling the graph again on an existing thread with no new input.", why: "LangGraph then continues at the saved next step.", how: "<code>graph.invoke(None, config)</code> in <code>AuditWorkflow.resume</code>, chosen by <code>retry</code>.", ex: "Resuming invoice 42 runs only <code>validate_business</code>, <code>report</code> and <code>index</code>." },
-    { name: "Idempotent step", what: "A step that gives the same result if it runs twice.", why: "Recovery repeats the step that was running when the crash happened.", how: "Re-ingest keeps the same invoice id, and <code>extract</code> is safe to repeat for it.", ex: "A crash during <code>extract</code>: on retry the file is read again under the same invoice id, without a second invoice." },
-    { name: "SHA-256 checksum", what: "A fingerprint of a file's bytes.", why: "Detects the same invoice uploaded twice under different names.", how: "<code>sha256_of</code> in the monitor.", ex: "<code>INV_DE_004.pdf</code> copied as <code>copy.pdf</code> gets a <code>duplicate</code> event, not a second audit." },
-    { name: "MCP (Model Context Protocol)", what: "An open protocol for publishing tools with a name, description and JSON schema, and for listing and calling them.", why: "One standard way for every agent, including Google ADK agents, to find and call its tools.", how: "One <code>MCPServer</code> inside <code>ToolBox</code>, 11 tools, selected by the <code>agent</code> role in each tool's <code>meta</code>.", ex: "The Reporting Agent's tool is <code>Insight-Reporter</code>." },
-    { name: "Fail fast at start-up", what: "Checking every dependency before accepting work.", why: "\"PostgreSQL unreachable\" at start-up is clearer than an odd error at the first invoice.", how: "<code>_check(...)</code> calls in <code>build_services</code>, plus Compose health checks.", ex: "Missing checkpoint tables stop start-up with \"LangGraph checkpoint tables\" in the message." }
+    {
+      name: "Agent framework",
+      what: "A library that gives an agent its structure: how it receives input, keeps a session and returns output.",
+      why: "Without one, every agent needs its own hand-written loop, session handling and server.",
+      how: "We use two. LangGraph orchestrates the audit. Google ADK builds the two agents that work for it.",
+      ex: "LangGraph decides that translation is next. An ADK agent carries it out."
+    },
+    {
+      name: "Google ADK (Agent Development Kit)",
+      what: "Google's framework for building agents. An agent receives a message in a session and yields events.",
+      why: "The brief requires agents built with a second framework besides LangGraph.",
+      how: "<code>McpToolAgent</code> extends ADK's <code>BaseAgent</code>. ADK's <code>Runner</code> runs it and <code>to_a2a</code> publishes it.",
+      ex: "The Reporting Agent is an ADK agent whose only job is to run <code>Insight-Reporter</code>."
+    },
+    {
+      name: "A2A (Agent-to-Agent protocol)",
+      what: "An open HTTP protocol for agents from different frameworks to find each other and exchange messages and tasks.",
+      why: "LangGraph and ADK cannot call each other's objects. A2A gives them a neutral contract.",
+      how: "ADK agents serve A2A on loopback ports. <code>A2AClient</code> discovers them through cards and sends JSON-RPC messages.",
+      ex: "The translate step reaches the Translation Agent on 127.0.0.1:8010."
+    },
+    {
+      name: "Agent card",
+      what: "A small JSON document an A2A agent publishes about itself: name, URL, protocol, input and output types, skills.",
+      why: "Callers choose an agent by what it can do, without hard-coding ports.",
+      how: "<code>agent_card()</code> gives each agent one skill named after its role.",
+      ex: "Skill \"Reporting Agent\" → the card on port 8011."
+    },
+    {
+      name: "Task",
+      what: "A2A's unit of work, with a state (submitted, working, completed, failed) and result artifacts.",
+      why: "The caller knows clearly whether the work finished.",
+      how: "<code>_send</code> accepts only <code>TASK_STATE_COMPLETED</code> and reads the result artifact.",
+      ex: "A failed task raises <code>AgentCallError</code>, which fails the step so it can be retried."
+    },
+    {
+      name: "Deterministic agent",
+      what: "An agent whose behaviour is fixed code, not chosen by a model.",
+      why: "No model in the middle can quietly rewrite a translation or report. Results are reproducible and auditable.",
+      how: "<code>McpToolAgent</code> only runs its MCP tool. The model call happens inside the tool, next to the guardrails.",
+      ex: "The same input to the Translation Agent always leads to the same tool call."
+    },
+    {
+      name: "Delegate",
+      what: "A function the workflow is given at start-up and calls when it wants an agent to do something.",
+      why: "The workflow never imports ADK, so either side can change without the other.",
+      how: "<code>delegate=a2a.run</code> in main.py. Without A2A, for example in unit tests, it defaults to <code>self.tools.run</code>, which calls the same tools directly.",
+      ex: "<code>self._delegate(\"Translation Agent\", text=...)</code>"
+    }
   ],
   confused: [
-    { a: "Checkpointing", ad: "Saves <i>where a run is</i> so it can continue. Written after every step, kept in PostgreSQL, needed for correctness.",
-      b: "Caching", bd: "Saves <i>an answer already computed</i> so it is not computed again. Kept in Redis, can be thrown away at any time.",
-      rule: "Losing a cache costs time. Losing a checkpoint loses the ability to resume." },
-    { a: "MCP", ad: "Agent → <b>tool</b>. How an agent discovers and calls a tool (list tools, call tool, JSON). Our server is in-process, with no port.",
-      b: "A2A", bd: "Agent → <b>agent</b>. How agents built with different frameworks find each other (agent cards) and exchange tasks over HTTP.",
-      rule: "MCP connects agents to tools. A2A connects agents to other agents. Our ADK agents are reached by A2A, then use MCP." },
-    { a: "Resume", ad: "A checkpoint exists with a next step. Continue from there with <code>invoke(None, config)</code>.",
-      b: "Re-ingest", bd: "No usable checkpoint. Start the audit again from the file, with the same invoice id.",
-      rule: "<code>retry</code> chooses: pending steps → resume, otherwise re-ingest, otherwise fail clearly." }
+    {
+      a: "LangGraph",
+      ad: "Orchestrates the audit: a graph of steps with shared state and checkpoints. Decides <i>which step runs next</i>.",
+      b: "Google ADK",
+      bd: "Builds individual agents that receive a message and produce events. Here: two agents served over A2A.",
+      rule: "LangGraph is the conductor of the audit. ADK is the framework two of the players are built with."
+    },
+    {
+      a: "MCP",
+      ad: "Agent → <b>tool</b>. How an agent discovers and calls a tool (list tools, call tool, JSON). Our server is in-process, with no port.",
+      b: "A2A",
+      bd: "Agent → <b>agent</b>. How agents built with different frameworks find each other (agent cards) and exchange tasks over HTTP.",
+      rule: "MCP connects agents to tools. A2A connects agents to other agents. Our ADK agents are reached by A2A, then use MCP."
+    },
+    {
+      a: "Agent card",
+      ad: "Describes what an agent <i>can</i> do. Read before the call.",
+      b: "Task",
+      bd: "Describes one piece of work and its state. Returned by the call.",
+      rule: "Card = who can help. Task = did it finish."
+    }
   ],
-
-  /* 6. Presentation */
-  present: {
-    intro: "Your slot is the first five minutes. You set up the audit that everyone else builds on.",
-    prep: "Open the Intake page. Have one invoice ready to drop in. Optionally have a failed file ready to show the Retry button.",
-    segs: [
-      { time: "0:00–0:40", topic: "Opening", points: ["FA3 had the processing functions. FA4 made them one durable workflow.", "Two topics: surviving failure, and reaching tools."],
-        say: "\"I'll show how our audit keeps going when something breaks, and how our agents find their tools. In FA3 we had the processing functions. In FA4 we turned them into a LangGraph workflow with nine steps, and made it durable.\"" },
-      { time: "0:40–1:40", topic: "Checkpoints", points: ["Every invoice runs on its own thread: invoice plus its id.", "After every step, a checkpoint is written to PostgreSQL, schema langgraph.", "So the database always knows how far each audit got."],
-        demo: "Drop an invoice on the Intake page.", expect: "Stages turning from next to running to done.",
-        say: "\"Every invoice runs on its own thread. After each step, LangGraph writes a checkpoint to PostgreSQL, in a separate schema called langgraph. So the database always knows how far each audit got and what runs next.\"" },
-      { time: "1:40–2:20", topic: "Live progress", points: ["Not a timer: each step announces when it starts.", "Finished stages are confirmed from the checkpoint."],
-        expect: "A note such as \"No translation needed\" on an English invoice.",
-        say: "\"This progress isn't a timer. Each step announces when it starts, and finished stages are confirmed from the checkpoint.\"" },
-      { time: "2:20–3:30", topic: "Crash recovery", points: ["On restart, the monitor finds files still marked processing.", "Retry asks the checkpointer: is there a next step? Then resume from it.", "No checkpoint: re-ingest. File gone: fail with a clear reason."],
-        demo: "If the lab allows: <code>docker compose restart agent</code> while a file is processing. Otherwise press Retry on a failed file.", expect: "The file finishes without repeating OCR or translation.",
-        say: "\"Say the container dies during ERP validation. On restart, the monitor looks for files still marked processing, marks them failed and retries them. Retry asks the checkpointer whether there is a next step. There is, so we resume exactly there. We don't redo OCR or translation, so there's no extra model cost.\"" },
-      { time: "3:30–4:30", topic: "MCP", points: ["The brief names a tool per agent. All 11 are on one MCP server inside the agent.", "A step asks for a role, MCP finds the tool, the call is JSON in and out.", "The ADK agents use the same tools."],
-        demo: "Workflows page → System architecture → the MCP tool server node, or the agent route <code>/tools</code>.", expect: "11 tools, each with its agent role.",
-        say: "\"We put all 11 tools on one MCP server inside the agent. A step never calls a function directly. It asks MCP which tool serves its role and calls it with JSON. The Google ADK agents use the same tools, which Kunal will show.\"" },
-      { time: "4:30–5:00", topic: "Hand-over", points: ["Checkpoints make audits resumable, recovery is automatic, progress is real, MCP is the one way to tools."],
-        say: "\"So: checkpoints make each audit resumable, the monitor recovers interrupted work by itself, progress comes from real state, and MCP gives every agent one standard way to its tools. Kunal now shows how two of those agents run on a different framework.\"" }
+  flows: [
+    {
+      title: "Who talks to whom: one translation request",
+      intro: "Read from top to bottom. Solid arrows are requests, dashed arrows are replies.",
+      seq: [
+        ["LangGraph", "A2A client", "run(\"Translation Agent\", text)", "g", "The translate step calls its delegate."],
+        ["A2A client", "ADK agent", "GET agent card", "r", "Both cards are read: 127.0.0.1:8010 and :8011."],
+        ["ADK agent", "A2A client", "card with skill \"Translation Agent\"", "r", "", 1],
+        ["A2A client", "ADK agent", "send_message: JSON request", "r", "JSON-RPC, no streaming. Includes the trace position as _trace."],
+        ["ADK agent", "MCP tool", "toolbox.run(role, **request)", "k", "Runner → McpToolAgent → Lang-Bridge."],
+        ["MCP tool", "ADK agent", "{code, confidence, translation}", "k", "The model call happens inside the tool.", 1],
+        ["ADK agent", "A2A client", "task COMPLETED + artifact JSON", "r", "", 1],
+        ["A2A client", "LangGraph", "result as a dict", "g", "The workflow saves the translation and moves on to parse.", 1]
+      ]
+    },
+    {
+      title: "The workflow asks the ADK Translation Agent to translate",
+      intro: "Watch which layer does what. The step titles say which framework is in charge.",
+      nodes: [
+        {
+          t: "LangGraph: the translate step hands off the work",
+          tech: "AuditWorkflow._translate → self._delegate = A2AClient.run",
+          d: "<p>The step does not import ADK. It calls the delegate that main.py set.</p>"
+        },
+        {
+          t: "A2A: find the agent by its skill",
+          tech: "A2AClient._send · A2ACardResolver",
+          d: "<p>The client downloads the card from each base URL (127.0.0.1:8010 and :8011) and picks the first card with a skill named \"Translation Agent\".</p>"
+        },
+        {
+          branch: [
+            {
+              label: "A card matches",
+              nodes: [
+                {
+                  t: "A2A: send the JSON message",
+                  tech: "send_message (JSON-RPC, no streaming)",
+                  d: "<p>The request plus <code>_trace</code> (the trace position) is sent as a user text message.</p>"
+                }
+              ]
+            },
+            { label: "No card matches", nodes: [{ end: "AgentCallError", kind: "fail", sub: "\"No agent offers the skill ...\"" }] }
+          ]
+        },
+        {
+          t: "ADK: run the agent",
+          tech: "to_a2a app → Runner → McpToolAgent",
+          d: "<p>ADK's A2A app receives the message, creates a session and runs the agent. The agent parses the JSON.</p>"
+        },
+        {
+          t: "MCP: run the agent's tool",
+          tech: "toolbox.run(\"Translation Agent\") → Lang-Bridge",
+          d: "<p>The deterministic agent calls its one tool. No model decides anything at this point.</p>"
+        },
+        {
+          t: "LiteLLM: the tool makes the model call",
+          tech: "Translator.translate → LlmGateway.complete → litellm",
+          d: "<p>Cache check, chunked translation, then the figure guardrail.</p>"
+        },
+        {
+          t: "Guardrail: are all figures still there?",
+          tech: "figures_not_in(original, translation)",
+          kind: "guard",
+          d: "<p>A lost figure caps confidence at 0.5 and adds a note.</p>"
+        },
+        { t: "A2A: the result comes back as a task", tech: "Task state + artifact JSON" },
+        {
+          branch: [
+            {
+              label: "Task COMPLETED",
+              nodes: [{ t: "LangGraph saves the translation and moves on", tech: "save_translation → parse" }, { end: "Next step: parse" }]
+            },
+            {
+              label: "Any other state or error",
+              nodes: [{ end: "AgentCallError: the step fails", kind: "fail", sub: "the file can be retried and resumes from the checkpoint" }]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      title: "The reporting request",
+      intro: "The same path with a different skill. The report step runs near the end of the audit.",
+      nodes: [
+        {
+          t: "LangGraph: decide the recommendation, then hand off",
+          tech: "AuditWorkflow._report → self._delegate(\"Reporting Agent\", report_input={...})",
+          d: "<p>The recommendation comes from the findings, in our own code. The agent writes the report. It does not decide the outcome.</p>"
+        },
+        { t: "A2A: match the skill and send", tech: "A2AClient._send · card on port 8011" },
+        { t: "ADK: run the Reporting Agent", tech: "McpToolAgent → toolbox.run(\"Reporting Agent\") → Insight-Reporter" },
+        {
+          t: "Write the summary and check its figures",
+          tech: "ReportWriter.summarise · figures_not_in",
+          kind: "guard",
+          d: "<p>If the model invented a figure, the rule-based summary is used instead.</p>"
+        },
+        { end: "{report, json_path, html_path}", sub: "returned as a completed task; the index step follows" }
+      ]
+    },
+    {
+      title: "Life of an ADK agent",
+      nodes: [
+        {
+          t: "Build the tools and the agent servers",
+          tech: "build_services · AgentServers(toolbox, ports)",
+          d: "<p>One shared ToolBox is created first and handed to the agents.</p>"
+        },
+        { t: "Publish each agent", tech: "to_a2a(agent, agent_card=..., runner=Runner(...))" },
+        { t: "Start one local server per agent", tech: "uvicorn in a thread · 127.0.0.1:8010 and :8011" },
+        {
+          branch: [
+            { label: "Ready within 30 s", nodes: [{ end: "Start-up continues" }] },
+            { label: "Not ready", nodes: [{ end: "Application start-up stops", kind: "fail", sub: "error names \"Google ADK agents (A2A)\"" }] }
+          ]
+        },
+        { t: "For each request: session, run, reply", tech: "Runner → _run_async_impl → Event" },
+        { t: "Keep only the 20 most recent sessions", tech: "_RecentSessions", kind: "store" },
+        { loop: "Wait for the next request" }
+      ]
+    }
+  ],
+  files: [
+    {
+      path: "backend/a2a_agents.py",
+      essential: true,
+      see: 0,
+      purpose: "The two Google ADK agents, their A2A servers, and the client that LangGraph uses to call them.",
+      fns: "<code>ADK_AGENTS</code>, <code>McpToolAgent</code>, <code>agent_card</code>, <code>AgentServers.start</code>, <code>A2AClient.run</code>, <code>_send</code>",
+      lines: "1–191 (whole file). Most important: 46–98 and 136–191."
+    },
+    {
+      path: "backend/main.py · agent wiring",
+      essential: true,
+      see: 3,
+      purpose: "Starts the agent servers and hands the A2A client to the workflow.",
+      fns: "<code>AgentServers(...)</code>, <code>A2AClient(...)</code>, <code>delegate=a2a.run</code>, <code>_check(\"Google ADK agents (A2A)\", ...)</code>, <code>GET /agents</code>",
+      lines: "197–213 · 395–398"
+    },
+    {
+      path: "backend/workflow.py · delegation, Translator, ReportWriter",
+      essential: true,
+      see: 4,
+      purpose: "The hand-off points in the workflow, and the translation and summary code the agents end up running.",
+      fns: "<code>_translate</code>, <code>_report</code>, <code>Translator.translate</code>, <code>_translate_chunk</code>, <code>ReportWriter.summarise</code>",
+      lines: "194–249 (Translator) · 558–581 (summarise) · 902–909 (_translate) · 1018–1079 (_report, delegate call at 1055)"
+    }
+  ],
+  walk: [
+    {
+      title: "The ADK agent itself",
+      file: "backend/a2a_agents.py · ADK_AGENTS, McpToolAgent",
+      purpose: "<b>What:</b> one agent class used for both roles. <b>Why:</b> the two agents differ only in their role and tool, so one small class is enough.",
+      steps: [
+        "<code>ADK_AGENTS</code> names the two roles: Translation Agent and Reporting Agent.",
+        "<code>McpToolAgent</code> extends ADK's <code>BaseAgent</code> and implements <code>_run_async_impl</code>, the method ADK calls for every message.",
+        "It joins the text parts of the message and parses them as JSON.",
+        "It removes the trace position and opens a trace span under it.",
+        "It runs its MCP tool in a worker thread, so a slow tool does not block the server's event loop.",
+        "It yields one ADK <code>Event</code> whose text is the tool result as JSON."
+      ],
+      example: "<p>Message <code>{\"text\": \"Rechnung Nr. 4711 ...\"}</code> → <code>toolbox.run(\"Translation Agent\", text=...)</code> → <code>{code, confidence, translation}</code>.</p>",
+      input: "An ADK context whose message text is JSON.",
+      output: "One event containing the tool result as JSON.",
+      fns: [
+        ["_run_async_impl(ctx)", "parse the request, run the tool, yield the result."],
+        ["toolbox.run(role, **request)", "the MCP call. Kunal explains what happens inside it."]
+      ],
+      code: `
+class McpToolAgent(BaseAgent):
+    async def _run_async_impl(self, ctx):
+        request = json.loads("".join(p.text for p in ctx.user_content.parts if p.text))
+        parent = request.pop(TRACE_KEY, None)               # keeps the Langfuse trace connected
+        with observe(f"ADK {self.name}", "agent", parent=parent):
+            result = await asyncio.to_thread(self.toolbox.run, self.role, **request)
+        yield Event(author=self.name, ..., content=types.Content(role="model",
+                    parts=[types.Part(text=json.dumps(result, default=str))]))`,
+      tech: "<p>Shortened excerpt. There is no model and no instruction prompt on the ADK agent itself: its behaviour is this code.</p>",
+      takeaway: "A real ADK agent with fixed behaviour: JSON in, one MCP tool, JSON out.",
+      fails: "The tool's exception ends the agent run, so the caller does not get a completed task."
+    },
+    {
+      title: "Agent cards and servers",
+      file: "backend/a2a_agents.py · agent_card, AgentServers",
+      purpose: "<b>What:</b> publishes each agent as an A2A server with a card. <b>Why:</b> a caller must be able to find out what an agent does before sending it work.",
+      steps: [
+        "<code>agent_card(role, url)</code> builds the card: name, description, JSON-RPC URL, JSON input and output, and one skill named after the role.",
+        "<code>AgentServers.start</code> turns each agent into a web app with ADK's <code>to_a2a(...)</code>.",
+        "Each app runs on <code>127.0.0.1</code>, one port per agent, in its own thread.",
+        "Start-up waits up to 30 seconds for the agents to answer."
+      ],
+      example: "<p>The card on port 8011 has one skill, \"Reporting Agent\". That skill name is all the client needs to choose it.</p>",
+      input: "The shared ToolBox and two ports from settings.",
+      output: "Two running A2A servers.",
+      fns: [
+        ["agent_card(role, url)", "the public description of one agent."],
+        ["AgentServers.start", "publish, run and wait until ready."],
+        ["_RecentSessions", "keeps the 20 most recent ADK sessions."]
+      ],
+      takeaway: "One agent, one card, one skill, one loopback port.",
+      fails: "If the agents are not ready in 30 s, the application refuses to start."
+    },
+    {
+      title: "The A2A client",
+      file: "backend/a2a_agents.py · A2AClient (136–191)",
+      purpose: "<b>What:</b> the client LangGraph uses to reach any agent. <b>Why:</b> the workflow should ask for a capability, not for a port.",
+      steps: [
+        "<code>run</code> takes a role and keyword arguments.",
+        "<code>_send</code> reads the card at each known base URL with <code>A2ACardResolver</code>.",
+        "It picks the first card that has a skill equal to the role.",
+        "It sends the request as a JSON message, without streaming.",
+        "It requires the state <code>TASK_STATE_COMPLETED</code>, then parses the artifact JSON into a dict."
+      ],
+      example: "<p><code>A2AClient.run(\"Translation Agent\", text=\"Rechnung Nr. 4711 ...\")</code> → the card on port 8010 has skill \"Translation Agent\" → message sent → the ADK agent runs <code>Lang-Bridge</code> → task COMPLETED with <code>{code, confidence, translation}</code>.</p>",
+      input: "A role and a JSON-able request.",
+      output: "The tool result as a dict.",
+      fns: [
+        ["A2AClient.discover", "reads every card. Served at <code>GET /agents</code>."],
+        ["_send", "discovery by skill, <code>send_message</code>, then requires <code>TASK_STATE_COMPLETED</code> and parses the artifact JSON."],
+        ["AgentCallError", "the one exception the workflow sees when a call fails."]
+      ],
+      tech: "<p>Shortened excerpt. The HTTP client uses <code>trust_env=False</code>: these are loopback calls and must never go through a proxy. The trace position travels inside the request as <code>_trace</code>, so the ADK agent's span appears under the right workflow step in Langfuse.</p>",
+      takeaway: "Discover by skill, send JSON, accept only a completed task.",
+      fails: "No matching skill, or any state other than COMPLETED, raises <code>AgentCallError</code>."
+    },
+    {
+      title: "Starting the agents",
+      file: "backend/main.py (197–213, 395–398)",
+      purpose: "<b>What:</b> the start-up code that runs the agents and connects them to the workflow. <b>Why:</b> the agents must be running before the folder monitor starts sending them invoices.",
+      steps: [
+        "One shared <code>ToolBox</code> is created first.",
+        "<code>AgentServers</code> gets it, with ports 8010 (translation) and 8011 (reporting) from settings.",
+        "<code>A2AClient</code> gets the two base URLs, and the workflow gets <code>delegate=a2a.run</code>.",
+        "<code>_check(\"Google ADK agents (A2A)\", agent_servers.start)</code> starts them, or stops start-up with a clear error."
+      ],
+      example: "<p><code>GET /agents</code> lists both cards: name, URL, protocol A2A, framework Google ADK, and the skill.</p>",
+      input: "Settings.",
+      output: "Running A2A servers and a workflow that uses them.",
+      fns: [["GET /agents", "the discovered agent cards."]],
+      takeaway: "Order matters: tools → agent servers → client → workflow → monitor → start the agents.",
+      fails: "A failed start stops the application with the name of the check, before any invoice is accepted."
+    },
+    {
+      title: "Where LangGraph hands work over",
+      file: "backend/workflow.py (194–249, 558–581, 902–909, 1018–1079)",
+      purpose: "<b>What:</b> the two hand-off points, and the translation and report code the agents end up running. <b>Why:</b> this is where the two frameworks meet.",
+      steps: [
+        "<code>_translate</code> calls <code>self._delegate(\"Translation Agent\", text=...)</code>. The ADK agent runs the MCP tool <code>Lang-Bridge</code>, which calls <code>Translator.translate</code>.",
+        "The Translator skips English text, checks a Redis cache, then translates chunk by chunk through the gateway and keeps the lowest confidence.",
+        "Guardrail: if a figure from the original is missing in the English text, confidence is capped at 0.5 with a note.",
+        "<code>_report</code> calls <code>self._delegate(\"Reporting Agent\", report_input={...})</code>. The ADK agent runs <code>Insight-Reporter</code>, which writes the JSON and HTML report.",
+        "<code>ReportWriter.summarise</code> asks the model for a summary, and uses the rule-based summary instead if the model invented a figure."
+      ],
+      example: "<p>A German invoice totals 1.250,00 EUR. The English translation says \"1,205.00\". <code>figures_not_in</code> finds 1250 missing, so confidence becomes at most 0.5 and the note lists the lost figure.</p>",
+      input: "Raw invoice text, or the report input (findings, recommendation, ...).",
+      output: "<code>{code, confidence, translation}</code> or <code>{report, json_path, html_path}</code>.",
+      fns: [
+        ["Translator.translate", "cache key <code>translation:v3:&lt;lang&gt;:&lt;text&gt;</code>, kept 30 days."],
+        [
+          "Translator._translate_chunk",
+          "asks for JSON <code>{translation, confidence}</code>. If the model ignores JSON, the text is kept with confidence 0.5."
+        ],
+        ["ReportWriter.summarise", "model summary, or the rule-based one if a figure was invented."]
+      ],
+      code: `
+if lost := figures_not_in(text, translated):   # a translation must not change the figures
+    confidence = min(confidence, 0.5)
+    note = "Figures in the original are missing from the English text: " + ", ".join(lost[:5])`,
+      tech: "<p>Without A2A, for example in unit tests, <code>delegate</code> defaults to <code>self.tools.run</code>, which calls the same MCP tools directly. That is why the agents are a thin, swappable layer. A re-validation also delegates translation, from <code>load_extracted</code> (line 979).</p>",
+      takeaway: "LangGraph decides <i>when</i>. A2A carries the request. ADK runs the agent. MCP runs the tool. LiteLLM makes the model call.",
+      fails: "<code>AgentCallError</code> fails the step. The file is marked failed and can be retried from its last checkpoint. If only the model is missing, translation returns status <code>unavailable</code> and the audit continues."
+    }
+  ],
+  compare: [
+    [
+      "Agents in a second framework",
+      "Translation and reporting were plain Python functions",
+      "Both run as Google ADK agents (<code>McpToolAgent</code>)",
+      "Required",
+      ""
     ],
-    tips: ["Say \"thread id\" and \"next step\" clearly. The crash story depends on both.", "If a live restart feels risky, use the Retry button. The same <code>retry</code> method runs.", "Don't explain what LangGraph is beyond one sentence."]
-  },
-
-  /* 7. Viva questions: [category, question, short answer, detail] */
-  viva: [
-    ["F", "What is a checkpoint?", "A saved copy of the workflow state plus the next step, written after every step.", "It lets a run stop at any step and continue later from the same place."],
-    ["F", "What is MCP and why did you use it?", "An open protocol for publishing tools and calling them with JSON. It gives every agent one standard way to its tools.", "The brief names tools per agent. MCP makes them discoverable by name and role, and the Google ADK agents use the same interface. It also forces clean JSON boundaries."],
-    ["I", "What is the thread id of an audit, and why are there two forms?", "<code>invoice-&lt;id&gt;</code> for the first audit, <code>invoice-&lt;id&gt;-run-&lt;n&gt;</code> for each re-validation.", "Separate threads keep each run's history intact for the timeline. Reusing one thread would overwrite the first audit's state."],
-    ["I", "Walk me through recovery after a crash in the middle of an audit.", "On restart, unfinished events are marked failed and retried. Retry resumes from the checkpoint if there is a next step.", "<code>recover_interrupted</code> selects events still <code>processing</code>. <code>retry</code> checks <code>has_pending_steps</code>. If true, <code>resume</code> calls <code>graph.invoke(None, config)</code>. Otherwise it re-ingests the file, or fails if the file is gone."],
-    ["I", "How does resume know where to continue?", "The checkpoint stores the next step. Calling the graph with <code>None</code> makes LangGraph run from there.", "<code>graph.get_state(config).next</code> shows the pending step."],
-    ["I", "Where exactly are checkpoints stored?", "In PostgreSQL, schema <code>langgraph</code>: tables <code>checkpoints</code>, <code>checkpoint_blobs</code> and <code>checkpoint_writes</code>.", "Written by <code>PostgresCheckpointSaver</code>, a subclass of LangGraph's official <code>PostgresSaver</code> with a 4-connection pool."],
-    ["I", "How does an agent pick its tool?", "<code>ToolBox.run(role)</code> lists the tools and keeps the one whose <code>meta.agent</code> equals the role.", "Exactly one must match, otherwise a <code>ToolError</code> is raised."],
-    ["I", "Name the 11 MCP tools.", "Invoice-Watcher, Data-Harvester, Lang-Bridge, DataCompletenessChecker, Business-Validation, Insight-Reporter, Vector-Indexer, Semantic-Retriever, Chunk-Ranker, Response-Synthesizer, RAG-Evaluator.", "The first seven serve the audit, the last four the RAG agents."],
-    ["I", "How is live progress calculated? Is it an estimate?", "No estimate. A start marker on each step plus the checkpoint.", "<code>_step</code> records which step started. <code>build_progress</code> combines it with the checkpoint values. Only stage names and statuses are returned."],
-    ["R", "Why store checkpoints in PostgreSQL rather than memory?", "Memory is lost exactly when we need the checkpoint: on a restart.", "PostgreSQL is already our durable system of record on a named volume, so checkpoints survive the container being recreated."],
-    ["R", "Why use the official PostgresSaver instead of your own?", "Less custom code, plus a tested schema and serialisation.", "Our subclass only adds a pool with <code>search_path=langgraph</code> and renames tables from our earlier saver to <code>legacy_*</code> instead of failing."],
-    ["R", "Why a separate langgraph schema?", "Checkpoints are internal workflow state, not audit data.", "The schema is owned by <code>agent_svc</code>. The dashboard role cannot read it, and the SQL guard forbids it in Ask AI queries."],
-    ["R", "Why not take progress only from the checkpoint?", "A checkpoint is written after a step finishes, so during a long step it still shows the previous state.", "The start marker shows what is actually running."],
-    ["L", "Could a step run twice? Is that a problem?", "Yes, the step running at the moment of the crash. Steps are written to tolerate it.", "Re-ingest keeps the same invoice id and <code>extract</code> is safe to repeat for it. Reports are written per run number."],
-    ["L", "How do you avoid auditing the same file twice?", "A SHA-256 checksum, checked three ways.", "An in-memory set per scan, a stored path-plus-checksum check that survives restarts, and a content check that records a <code>duplicate</code> event for identical content under another name."],
-    ["L", "What happens if a tool throws an exception?", "The original exception reaches the workflow, the step fails, and the file can be retried.", "MCP only returns an error flag and text, so a context variable keeps the real exception and <code>run</code> raises it again."],
-    ["L", "Is the MCP server reachable from the network?", "No. It uses the in-memory transport inside the agent process and opens no port.", "<code>Data-Harvester</code> also refuses paths outside the incoming folder."],
-    ["L", "What are the limitations?", "Live progress is per process, recovery without a checkpoint needs the file, and the monitor polls.", "The <code>_active</code> map is in memory, which suits our single agent container. Polling is simpler than file-system events and works on bind mounts."]
+    ["Agent-to-agent communication", "None", "A2A servers, agent cards and <code>A2AClient</code>", "Required", ""],
+    [
+      "Translation and report logic",
+      "<code>Translator</code> and <code>ReportWriter</code> existed",
+      "Same logic, now behind ADK and A2A",
+      "FA3 base",
+      "Figure checks on both outputs"
+    ],
+    ["Trace across the boundary", "None", "Trace position travels as <code>_trace</code>", "Confirm", "Keeps one trace per audit"],
+    ["Session limit", "Not applicable", "Only 20 recent ADK sessions kept", "Extra", "Stops memory growth"]
   ],
-
-  /* 8. Quick revision */
+  demo: {
+    prep: "Open the Workflows page, the agent's <code>/agents</code> route, and a German or Spanish invoice that has already been audited.",
+    steps: [
+      [
+        "Open <code>/agents</code>, or Workflows → System architecture → ADK agents.",
+        "Two agents, framework Google ADK, protocol A2A, one skill each.",
+        "\"The workflow reads these cards to decide who can translate.\""
+      ],
+      [
+        "Drop a German or Spanish invoice on the Intake page.",
+        "The Translation stage turns from next to running to done.",
+        "\"Right now LangGraph is waiting for an A2A task to complete.\""
+      ],
+      [
+        "Open that invoice in the Execution explorer and expand the translate step.",
+        "An A2A span, with the ADK agent and its tool below it.",
+        "\"One request, two frameworks, one trace.\""
+      ],
+      [
+        "Open the invoice's report.",
+        "Translation confidence, its note, and the report the second ADK agent wrote.",
+        "\"The Reporting Agent produced this through the same path.\""
+      ]
+    ],
+    backup: "If live processing is slow, use the invoice audited earlier and start at step 3. The explorer needs Langfuse to be configured. If it is not, show <code>/agents</code> and the report."
+  },
+  present: {
+    slot: "0:00–7:00",
+    intro: "You open the presentation and have the longest slot.",
+    segs: [
+      {
+        time: "0:00–0:50",
+        topic: "Opening",
+        points: ["An invoice audit is a LangGraph workflow.", "FA4 adds a second framework and a standard way for agents to talk."],
+        say: "\"Our Invoice Auditor runs each invoice through a LangGraph workflow. In FA3, translation and reporting were plain functions. In FA4 they are agents built with Google ADK, and the workflow talks to them over A2A. I'll show how they are built and how they communicate.\""
+      },
+      {
+        time: "0:50–2:10",
+        topic: "How the ADK agents are built",
+        points: ["One class, <code>McpToolAgent</code>, used for two roles.", "Message in, one MCP tool, result out.", "Deterministic by design."],
+        say: "\"Both agents use one class that extends ADK's BaseAgent. It receives a JSON message, runs its one MCP tool and returns the result. There is no model inside the agent. The model call happens in the tool, next to our checks, so nothing in between can rewrite a translation or a report.\""
+      },
+      {
+        time: "2:10–3:10",
+        topic: "Cards and discovery",
+        points: ["Each agent is its own A2A server on a loopback address.", "Its card lists one skill, named after its role."],
+        say: "\"Each agent publishes a card: its name, its address and its skill. The workflow doesn't know which port the translator is on. It looks for the card that offers translation.\""
+      },
+      {
+        time: "3:10–4:40",
+        topic: "One request, end to end",
+        points: ["Match the skill, send JSON, run the tool, return a task.", "Only a completed task counts as success."],
+        say: "\"When the workflow reaches translation, it reads the cards, picks the match and sends JSON. ADK runs the agent, the agent runs its tool, and the answer comes back as an A2A task. We accept it only if its state is completed.\""
+      },
+      {
+        time: "4:40–5:50",
+        topic: "When something fails",
+        points: [
+          "No matching card or an unfinished task raises <code>AgentCallError</code>.",
+          "The step fails, the file can be retried, earlier steps are not repeated.",
+          "If the agents cannot start, the application does not start."
+        ],
+        say: "\"If an agent is missing or fails, the step fails with one clear error. The workflow has saved its progress, so a retry starts at that step and doesn't repeat the ones before it.\""
+      },
+      {
+        time: "5:50–7:00",
+        topic: "Design choice and hand-over",
+        points: ["The workflow depends on a published contract, not on ADK.", "Honest limit: both agents share one container today."],
+        say: "\"So LangGraph decides when, A2A carries the request, and ADK runs the agent. Each agent then runs a tool. Kunal will show how it finds that tool and how its prompts are built.\""
+      }
+    ],
+    tips: [
+      "If there is a whiteboard, draw the hop: workflow → card → message → ADK → tool → back.",
+      "Say \"deterministic\" early and give the reason. It shows a decision, not a gap.",
+      "Mention checkpoints only as what makes a retry cheap. Do not present them as your contribution."
+    ]
+  },
+  viva: [
+    [
+      "F",
+      "What is Google ADK, and what do you get from it?",
+      "Google's framework for building agents. We use its agent base class, its runner with sessions, and its ready-made A2A server.",
+      "<code>BaseAgent</code> is extended by <code>McpToolAgent</code>, <code>Runner</code> executes it, and <code>to_a2a</code> publishes it.",
+      [
+        "Could you have written this without ADK?",
+        "Yes, but we would have had to write the session handling and the A2A server ourselves, and the brief asks for a second framework."
+      ]
+    ],
+    [
+      "F",
+      "What is A2A?",
+      "An open protocol for agents built with different frameworks to discover each other and exchange tasks over HTTP.",
+      "Discovery uses agent cards. Work is a task with a state and result artifacts.",
+      ["Is A2A tied to Google ADK?", "No. It is an open protocol. Our client is called from LangGraph, and it needs only the card and the message format."]
+    ],
+    [
+      "F",
+      "What is in an agent card?",
+      "Name, description, URL, protocol, input and output types, and skills.",
+      "Ours: JSON-RPC interface, no streaming, <code>application/json</code> in and out, one skill named after the role.",
+      ["Which part of the card do you actually use to choose an agent?", "The skill name. It must equal the role the workflow asks for."]
+    ],
+    [
+      "F",
+      "What is the difference between A2A and MCP?",
+      "A2A connects an agent to another agent. MCP connects an agent to a tool.",
+      "In one translation both are used: A2A from LangGraph to the ADK agent, then MCP from that agent to <code>Lang-Bridge</code>.",
+      [
+        "Why not use MCP for both?",
+        "A tool call has no card, no task state and no agent behind it. The brief asks for agents that communicate, which is what A2A describes."
+      ]
+    ],
+    [
+      "F",
+      "What is an A2A task?",
+      "The unit of work: it has a state, and its result is attached as artifacts.",
+      "Typical states are submitted, working, completed and failed. We accept only completed."
+    ],
+    [
+      "I",
+      "Which agents are Google ADK agents, and why those two?",
+      "The Translation Agent and the Reporting Agent.",
+      "Both are self-contained steps with clear JSON input and output, so they sit behind a protocol boundary without changing the graph.",
+      [
+        "Why not convert every step to ADK?",
+        "The brief asks for more than one framework, not for one to replace the other. The other steps share workflow state, which LangGraph handles."
+      ]
+    ],
+    [
+      "I",
+      "How does the workflow find the right agent?",
+      "It downloads each agent card and picks the one whose skill equals the role.",
+      "<code>A2AClient._send</code> with <code>A2ACardResolver</code>, over the known base URLs.",
+      [
+        "What if two cards offer the same skill?",
+        "The client takes the first match. We have exactly one agent per role, so this does not happen in our setup."
+      ]
+    ],
+    [
+      "I",
+      "Do the ADK agents use an LLM?",
+      "Not directly. They run their MCP tool, and the tool makes the model call.",
+      "This keeps results reproducible, and no model can rewrite a translation or report in transit.",
+      [
+        "Then is it really an agent?",
+        "It is an ADK agent in structure: a session, a runner, events and a card. Its behaviour is fixed because an audit must be reproducible. We say that openly."
+      ]
+    ],
+    [
+      "I",
+      "Walk me through one A2A call from start to finish.",
+      "Delegate, read cards, match skill, send JSON, run agent, run tool, return completed task, parse artifact.",
+      "<code>_translate</code> → <code>A2AClient.run</code> → <code>_send</code> → <code>McpToolAgent._run_async_impl</code> → <code>toolbox.run</code> → artifact JSON → <code>save_translation</code>.",
+      ["Which of these run in a different process?", "None. The A2A servers run in threads inside the agent container and are reached over loopback HTTP."]
+    ],
+    [
+      "I",
+      "What is the lifecycle of an ADK agent here?",
+      "Built at start-up, published as a server, then one session per request, with old sessions removed.",
+      "Order in main.py: tools → agent servers → client → workflow → monitor → start the agents."
+    ],
+    [
+      "I",
+      "What exactly do the request and the response contain?",
+      "Both are JSON. The request holds the tool's arguments plus <code>_trace</code>. The response is the tool's result.",
+      "Translation returns <code>{code, confidence, translation}</code>. Reporting returns <code>{report, json_path, html_path}</code>.",
+      ["What removes _trace before the tool runs?", "<code>McpToolAgent</code> pops it from the request, so the tool never sees it as an argument."]
+    ],
+    [
+      "I",
+      "How does the workflow call an ADK agent without importing ADK?",
+      "Through a delegate function it is given at start-up.",
+      "<code>delegate=a2a.run</code>. In unit tests it falls back to <code>self.tools.run</code>, so the same tools run without A2A."
+    ],
+    [
+      "I",
+      "How is the Langfuse trace kept connected across A2A?",
+      "The trace position is sent inside the request as <code>_trace</code>.",
+      "The ADK agent removes it from the request and opens its span with that parent."
+    ],
+    [
+      "R",
+      "Why not just call the function instead of A2A?",
+      "The brief requires cross-framework communication, and A2A makes the workflow depend on a published contract, not on ADK's Python objects.",
+      "Without A2A (in tests) the delegate falls back to calling the same MCP tools directly.",
+      [
+        "What does the extra hop cost?",
+        "A local HTTP round trip and a card lookup on each call. That is small next to a model call, but it is a real cost and we do not claim it makes anything faster."
+      ]
+    ],
+    [
+      "R",
+      "Then why use ADK at all?",
+      "The brief requires a second framework, and ADK gives sessions, a runner and a ready A2A server.",
+      "The agents are real ADK agents, with fixed behaviour by our choice."
+    ],
+    [
+      "R",
+      "Why did you extend BaseAgent instead of using an LLM-driven agent?",
+      "There is nothing to decide. Each agent has one tool, so a model choosing it would add cost and risk.",
+      "A model in the middle could also reword a translation or a report on the way back.",
+      ["When would you use an LLM-driven agent?", "When the agent has several tools and the right one depends on the content of the request."]
+    ],
+    [
+      "R",
+      "Why does each agent have its own server?",
+      "Each has its own card, address and skill, so either can be moved without changing the workflow's logic.",
+      "Today both run in the agent container. Moving one would mean changing its base URL in settings and securing the connection."
+    ],
+    [
+      "L",
+      "What happens if an ADK agent is down or fails?",
+      "The step fails with <code>AgentCallError</code>, and the file can be retried from its checkpoint.",
+      "At start-up, the app stops if the agents do not start within 30 s.",
+      [
+        "Do you retry the A2A call automatically?",
+        "Recovery works at file level: the step fails, the file is marked failed, and a retry resumes it from the checkpoint."
+      ]
+    ],
+    [
+      "L",
+      "Are the A2A servers exposed to the network?",
+      "No. They listen on 127.0.0.1 inside the agent container.",
+      "The client uses <code>trust_env=False</code>, so calls never go through a proxy.",
+      [
+        "What would you add before exposing them?",
+        "Authentication and TLS. On loopback inside one container neither is present, which is why they stay there."
+      ]
+    ],
+    [
+      "L",
+      "What happens if the agent answers, but the task is not completed?",
+      "It is treated as a failure: <code>AgentCallError</code>.",
+      "A half-finished translation must not enter an audit as if it were a real one."
+    ],
+    [
+      "L",
+      "How does checkpointing help when an agent call fails?",
+      "The steps before it are already saved, so a retry starts at the failed step.",
+      "Checkpointing is shared background, not a contribution of this topic. See the shared section."
+    ],
+    [
+      "L",
+      "What happens when the translation model is missing or fails?",
+      "The Translator returns status <code>unavailable</code> or <code>failed</code> with a note, and the audit continues.",
+      "A later re-validation tries again."
+    ],
+    ["L", "How do you stop ADK sessions filling memory?", "Only the 20 most recent sessions are kept.", "<code>_RecentSessions</code> deletes older ones."],
+    [
+      "L",
+      "What are the limitations?",
+      "Card discovery happens on every call, the agents share one container, and the ADK hop adds no reasoning.",
+      "So A2A here shows the protocol rather than spreading load. Keeping the agents deterministic was our choice."
+    ]
+  ],
   rev: {
     essentials: [
-      "Nine steps in order, and the two start points (extract for new files, load_extracted for re-validation).",
-      "Thread ids: <code>invoice-&lt;id&gt;</code> and <code>invoice-&lt;id&gt;-run-&lt;n&gt;</code>.",
-      "A checkpoint after every step, in schema <code>langgraph</code>.",
-      "Resume = <code>graph.invoke(None, config)</code>.",
-      "Crash: processing → failed → retry → resume, re-ingest, or fail.",
-      "Progress = start marker + checkpoint. No timers.",
-      "MCP: one server, 11 tools, chosen by role, JSON, no port."
+      "Translation Agent and Reporting Agent = Google ADK. The workflow = LangGraph.",
+      "The agent class is <code>McpToolAgent</code>, extending <code>BaseAgent</code>.",
+      "A2A call: card → skill match → JSON message → task COMPLETED → artifact JSON.",
+      "Servers on 127.0.0.1, ports 8010 and 8011.",
+      "Deterministic: no model in the agent, one MCP tool each.",
+      "<code>delegate=a2a.run</code> is set in main.py.",
+      "Failure = <code>AgentCallError</code> → step fails → retry from the checkpoint."
     ],
     files: [
-      ["workflow.py", "<code>ingest</code>, <code>resume</code>, <code>has_pending_steps</code>, <code>_build</code>, <code>retry</code>, <code>recover_interrupted</code>"],
-      ["database.py", "<code>PostgresCheckpointSaver</code>"],
-      ["mcp_tools.py", "<code>ToolBox.register</code>, <code>run</code>, <code>discover</code>"],
-      ["timeline.py", "<code>build_progress</code>"],
-      ["steps.py", "<code>listening</code>, <code>announce</code>"],
-      ["main.py", "<code>build_services</code>, <code>/processing</code>, <code>/files/{id}/retry</code>"]
+      [
+        "a2a_agents.py",
+        "<code>McpToolAgent</code>, <code>agent_card</code>, <code>AgentServers.start</code>, <code>A2AClient.run</code>, <code>_send</code>"
+      ],
+      ["main.py", "<code>AgentServers</code>, <code>A2AClient</code>, <code>delegate=a2a.run</code>, <code>GET /agents</code>"],
+      ["workflow.py", "<code>_translate</code>, <code>_report</code>, <code>Translator.translate</code>, <code>summarise</code>"]
     ],
-    walkTitle: "One workflow, start to finish: a crash during ERP validation",
+    walkTitle: "One workflow, start to finish: translating a German invoice",
     walk: [
-      "Steps 1–5 finished, each wrote a checkpoint. Next = validate_business.",
-      "The container stops and Compose restarts it.",
-      "<code>recover_interrupted</code> finds the event still marked processing, marks it failed, calls <code>retry</code>.",
-      "<code>has_pending_steps</code> is true, so <code>resume</code> runs validate_business → report → index.",
-      "The event becomes processed. OCR and translation were not repeated."
+      "LangGraph's translate step calls <code>A2AClient.run(\"Translation Agent\", text=...)</code>.",
+      "The client finds the card with that skill (port 8010) and sends a JSON message.",
+      "ADK runs <code>McpToolAgent</code>, which calls the MCP tool <code>Lang-Bridge</code>.",
+      "The tool translates the text and checks that no figure was lost.",
+      "The task completes, the workflow saves the translation and moves on to parse."
     ],
-    questions: ["Walk through a crash mid-audit.", "Why PostgreSQL and not memory?", "What are the two thread id forms?", "How does an agent pick its tool?", "Could a step run twice?"],
-    demo: ["Intake page open, invoice ready to drop", "A failed file ready for the Retry button (backup for the restart demo)", "Workflows page → System architecture, or <code>/tools</code>, ready", "Hand-over sentence to Kunal practised"],
-    mistakes: ["Saying FA3 already had checkpoints. It did not: the graph and checkpoints are FA4.", "Calling the progress bar an estimate.", "Saying MCP runs on a network port.", "Mixing up MCP (agent → tool) and A2A (agent → agent)."],
-    numbers: ["9 graph steps, 6 progress stages", "11 MCP tools", "3 checkpoint tables in schema <code>langgraph</code>", "Checkpoint pool size 4"]
+    demo: [
+      "<code>/agents</code> or the Workflows page ready",
+      "A German or Spanish invoice ready to drop",
+      "The same kind of invoice already audited, as a backup",
+      "Hand-over sentence to Kunal practised"
+    ],
+    mistakes: [
+      "Saying the ADK agents reason with a model.",
+      "Saying the A2A servers are reachable from outside.",
+      "Mixing up A2A (agent → agent) and MCP (agent → tool).",
+      "Presenting checkpointing as a new FA4 contribution of yours."
+    ],
+    numbers: ["2 ADK agents, ports 8010 and 8011", "1 skill per card", "30 s start-up wait", "20 ADK sessions kept"]
   }
 });
