@@ -1,6 +1,6 @@
 window.FA4.members.push({
   id: "member2",
-  name: "Member 2",
+  name: "Kunal",
   theme: "Multi-framework agents and model access",
   topics: ["Google ADK agents", "A2A protocol", "LiteLLM gateway", "Prompt templates"],
   readMins: 26,
@@ -149,7 +149,12 @@ def complete(self, role, messages, *, max_tokens=1500):
 
   flows: [
     { title: "1. The workflow asks the ADK Translation Agent to translate",
-      diagram: "LangGraph node _translate\n   │ self._delegate(\"Translation Agent\", text=...)  = A2AClient.run\n   ▼\nA2AClient._send ── GET agent card ──► http://127.0.0.1:8010  (and :8011)\n   │  pick the card whose skill name == \"Translation Agent\"\n   │  send_message(JSON text)  ── A2A JSON-RPC ──►  ADK app (to_a2a) → Runner → McpToolAgent\n   │                                                   │ toolbox.run(\"Translation Agent\", ...)  (MCP)\n   │                                                   ▼\n   │                                               Lang-Bridge → Translator → LlmGateway → LiteLLM → Bedrock\n   ◄── task COMPLETED, artifact = JSON result ─────────┘\n   ▼\nsave_translation(...) and continue to parse",
+      chart: [
+        { label: "LangGraph side", steps: ["node _translate", "self._delegate = A2AClient.run", "read agent cards (127.0.0.1:8010, :8011)", "pick skill = Translation Agent"] },
+        { label: "Over A2A", steps: ["send_message (JSON-RPC)", "ai:ADK app (to_a2a) + Runner", "ai:McpToolAgent"] },
+        { label: "Tool and model", steps: ["MCP tool Lang-Bridge", "Translator", "LlmGateway", "LiteLLM", "ai:Bedrock"] },
+        { label: "Back to the workflow", steps: ["task COMPLETED", "artifact JSON", "save_translation", "continue to parse"] }
+      ],
       steps: [
         { t: "Delegate", who: "AuditWorkflow._translate", d: "The node doesn't know about ADK. It calls <code>self._delegate(\"Translation Agent\", text=raw_text)</code>, which main.py set to <code>A2AClient.run</code>." },
         { t: "Discover by skill", who: "A2AClient._send", d: "For each known base URL, <code>A2ACardResolver</code> downloads the agent card. The first card with a skill named <code>Translation Agent</code> is chosen. If none matches: <code>AgentCallError(\"No agent offers the skill ...\")</code>." },
@@ -187,7 +192,7 @@ def complete(self, role, messages, *, max_tokens=1500):
       { time: "2:20", say: "\"A design choice worth mentioning: our ADK agents are deterministic. The model call happens inside the tool, next to our guardrails. For example, if a translation loses a figure, its confidence is capped at 0.5 and the reason is shown. No model sits in between that could quietly rewrite the result.\"",
         demo: "Open a German invoice's report: translation confidence and note." },
       { time: "3:20", say: "\"My second topic is how we call models at all. Everything goes through one LiteLLM gateway with four roles: translation, RAG, reasoning and vision. Switching from Bedrock to Groq is a settings change. Identical prompts are answered from a Redis cache, which saves cost and makes demos repeatable.\"" },
-      { time: "4:10", say: "\"All prompts live in two YAML files: personas for the system message and templates for the task. You can review and tune them without touching Python. So: ADK agents with A2A for the cross-framework part, and one gateway with templates for every model call. Next, Member 3 shows how questions are answered.\"",
+      { time: "4:10", say: "\"All prompts live in two YAML files: personas for the system message and templates for the task. You can review and tune them without touching Python. So: ADK agents with A2A for the cross-framework part, and one gateway with templates for every model call. Next, Ritin shows how questions are answered.\"",
         demo: "Briefly show <code>prompts.yaml</code> with the <code>translate</code> template." }
     ],
     tips: ["Draw the A2A hop on the whiteboard if one is available: workflow → card → message → ADK → MCP tool → back.", "Say clearly that the ADK agents are deterministic, and why. It shows a decision, not a gap.", "Keep LiteLLM to one minute. It is the supporting topic."]

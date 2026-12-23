@@ -5,9 +5,9 @@ A study guide for our four-member team's FA4 Invoice Auditor presentation and vi
 | Member | Topics |
 |---|---|
 | Rishabh Baloni | PostgreSQL checkpointing, resume and crash recovery, live progress, MCP |
-| Member 2 | Google ADK, A2A, LiteLLM gateway, prompt templates |
-| Member 3 | Agentic RAG, RAG Triad, SQL/RAG routing, invoice reference resolution |
-| Member 4 | Guardrails, database least privilege, Langfuse observability |
+| Kunal | Google ADK, A2A, LiteLLM gateway, prompt templates |
+| Ritin | Agentic RAG, RAG Triad, SQL/RAG routing, invoice reference resolution |
+| Udit | Guardrails, database least privilege, Langfuse observability |
 
 Every member page has the same eight sections: responsibilities, files to read, file-by-file explanations, execution flow, key concepts, a five-minute presentation script, viva questions with hidden answers, and a final revision checklist.
 
@@ -38,9 +38,9 @@ assets/style.css      layout, light and dark themes, responsive design
 assets/app.js         hash router (#/m/<member>/<section>), progress, theme, code highlighting
 content/common.js     home page: project overview, FA3 vs FA4, how the parts fit together
 content/rishabh.js    Rishabh's learning page
-content/member2.js    Member 2's learning page
-content/member3.js    Member 3's learning page
-content/member4.js    Member 4's learning page
+content/member2.js    Kunal's learning page
+content/member3.js    Ritin's learning page
+content/member4.js    Udit's learning page
 ```
 
 To edit a member's content, change only that member's file in `content/`. Line numbers in the guide refer to the final FA4 source.

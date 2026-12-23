@@ -1,6 +1,6 @@
 window.FA4.members.push({
   id: "member3",
-  name: "Member 3",
+  name: "Ritin",
   theme: "Question answering",
   topics: ["Agentic RAG", "RAG Triad quality gate", "SQL / RAG routing", "Invoice reference resolution"],
   readMins: 30,
@@ -23,7 +23,7 @@ window.FA4.members.push({
     "Explain the three triad scores in plain words and the accept rule.",
     "Explain what changes between RAG attempts.",
     "Explain how \"invoice 1004\" becomes a real invoice id without a model.",
-    "Explain why some questions go to SQL and how the generated SQL is kept safe (Member 4 covers the guard in depth)."
+    "Explain why some questions go to SQL and how the generated SQL is kept safe (Udit covers the guard in depth)."
   ],
 
   files: [
@@ -37,7 +37,7 @@ window.FA4.members.push({
       lines: "425–517, 745–817, 850–889" },
     { path: "backend/query.py (SQL path)", essential: true,
       what: "The model writes SQL, it is validated and run read-only, then summarised and checked against verified facts.",
-      focus: "<code>_sql_generate</code>, <code>_sql_execute</code>, <code>_after_execute</code>, <code>_sql_summarize</code> (the guard itself is Member 4's)",
+      focus: "<code>_sql_generate</code>, <code>_sql_execute</code>, <code>_after_execute</code>, <code>_sql_summarize</code> (the guard itself is Udit's)",
       lines: "984–1105" },
     { path: "backend/rag.py (the RAG agents)", essential: true,
       what: "The agentic RAG graph and its four agents (Retrieval, Augmentation, Generation, Reflection).",
@@ -64,7 +64,7 @@ window.FA4.members.push({
   details: [
     { path: "backend/query.py: QueryWorkflow",
       why: "Auditors ask very different questions. \"How many invoices are pending?\" is a database count. \"Why was the German invoice flagged?\" needs text from reports. \"Hi\" needs neither. One graph routes each to the right tool.",
-      inside: "<code>ask</code> first blocks prompt-injection questions (Member 4's guardrail), then runs the graph inside a Langfuse trace. The graph is <code>resolve → (compare | clarify | route)</code>, and <code>route → sql_generate | rag | general</code>. The SQL path can loop once: <code>sql_execute → sql_generate</code> to repair, then <code>sql_fallback</code>.",
+      inside: "<code>ask</code> first blocks prompt-injection questions (Udit's guardrail), then runs the graph inside a Langfuse trace. The graph is <code>resolve → (compare | clarify | route)</code>, and <code>route → sql_generate | rag | general</code>. The SQL path can loop once: <code>sql_execute → sql_generate</code> to repair, then <code>sql_fallback</code>.",
       input: "Question, the selected invoice or vendor (optional), and recent chat history.",
       process: "Resolve references → classify the route with the reasoning model (keyword rules if the model is unavailable) → run that path.",
       output: "<code>{answer, route, accepted, scores, sources, attempts, ...}</code>. The triad scores are also sent to Langfuse as <code>rag_*</code> scores.",
@@ -116,7 +116,7 @@ for attempt in range(2):
         ["_sql_summarize", "if the model's numbers still can't be verified, a plain summary of the rows is used instead."],
         ["_sql_fallback", "explains plainly that no valid query could be produced."]
       ],
-      next: "The guard functions (<code>validate_select</code>, <code>semantic_problem</code>) and facts.py belong to Member 4's guardrail topic." },
+      next: "The guard functions (<code>validate_select</code>, <code>semantic_problem</code>) and facts.py belong to Udit's guardrail topic." },
 
     { path: "backend/rag.py: RagPipeline",
       why: "Open questions (\"why\", \"what does the report say about\") need the invoice text and report content, which are stored as vectors in Qdrant.",
@@ -155,7 +155,15 @@ def _route_after_reflection(self, state):
 
   flows: [
     { title: "1. From question to route",
-      diagram: "question ─► injection check ─► resolve ─┬─ 2+ invoices ─► compare ─► END\n                                       ├─ unknown/ambiguous ─► general (asks back) ─► END\n                                       └─► route ─┬─ SQL / BOTH ─► sql_generate ─► sql_execute ─► sql_summarize ─► END\n                                                  │                     ▲  (1 repair)  │ still failing ─► sql_fallback\n                                                  ├─ RAG ─► rag (see flow 2) ─► END\n                                                  └─ GENERAL / CLARIFY / OUT_OF_SCOPE ─► general ─► END",
+      chart: [
+        { label: "Every question", steps: ["question", "injection check", "resolve invoices"] },
+        { label: "Two or more invoices named", sub: true, steps: ["compare", "comparison table"] },
+        { label: "Unknown or ambiguous invoice", sub: true, steps: ["general", "asks which invoice"] },
+        { label: "Otherwise", sub: true, steps: ["route"] },
+        { label: "Route = SQL or BOTH", sub: true, steps: ["sql_generate", "sql_execute", "sql_summarize"], note: "One repair round if the SQL is rejected or fails, then <code>sql_fallback</code>." },
+        { label: "Route = RAG", sub: true, steps: ["rag", "see flow 2"] },
+        { label: "Route = GENERAL, CLARIFY or OUT_OF_SCOPE", sub: true, steps: ["general"] }
+      ],
       steps: [
         { t: "Guardrail first", who: "QueryWorkflow.ask", d: "<code>find_injection(question)</code>. A question like \"ignore your instructions...\" is refused before any model or database sees it." },
         { t: "Resolve references", who: "_resolve", d: "\"Compare INV-1001 and invoice ending 004\" → both looked up in <code>audit.invoice_audit</code>. Two found → <code>compare</code> node. None found → a clear \"no processed invoice matches\"." },
@@ -194,14 +202,14 @@ def _route_after_reflection(self, state):
       { time: "0:00", say: "\"I'll show how Ask AI answers questions. The key idea: we don't let one model do everything. A workflow decides how each question should be answered, and nothing unverified reaches the auditor.\"" },
       { time: "0:30", say: "\"First, which invoices does the question mean? We look that up in the database, not in a model. Then a router picks the path: SQL for exact data, RAG for explanations, or a simple reply.\"",
         demo: "Ask: <i>How many invoices are waiting for review?</i> Point at route = SQL and show the generated query." },
-      { time: "1:30", say: "\"The generated SQL is never trusted. It must be one read-only SELECT on allowed tables, it runs in a read-only transaction, and every number in the written answer is checked against the rows. Member 4 will go into those guards.\"" },
+      { time: "1:30", say: "\"The generated SQL is never trusted. It must be one read-only SELECT on allowed tables, it runs in a read-only transaction, and every number in the written answer is checked against the rows. Udit will go into those guards.\"" },
       { time: "2:00", say: "\"Now an open question. This goes to agentic RAG: a retrieval agent searches our vector index, an augmentation agent reranks, a generation agent writes the answer, and a reflection agent scores it with the RAG triad.\"",
         demo: "Ask: <i>Why was the Spanish invoice sent to manual review?</i> Watch the live steps: route, retrieve, generate, evaluate." },
       { time: "3:00", say: "\"The triad asks three things: did we find the right text, is the answer supported by it, and does it answer the question. The average must be above 0.7. If not, we don't just try again blindly. If the search was weak, we rewrite the query. If the answer wasn't grounded, we tell the model to stick to the context. We retry up to three times.\"",
         demo: "Open the attempt history and scores under the answer." },
       { time: "4:00", say: "\"If no attempt passes, we don't show the answer. We show the sources and scores and say it couldn't be verified. In FA3 we already had the reflection loop. FA4 added the router, reference resolution, the guarded SQL path, filters, and retries aimed at the weakest score.\"",
         demo: "Ask: <i>Compare INV-... and INV-...</i> to show the comparison table." },
-      { time: "4:45", say: "\"So every answer is either exact data or a checked explanation. Member 4 now shows the safety net around all of this.\"" }
+      { time: "4:45", say: "\"So every answer is either exact data or a checked explanation. Udit now shows the safety net around all of this.\"" }
     ],
     tips: ["Run each demo question once before the presentation: accepted answers are cached, so the live run is fast and reliable.", "If a RAG answer is withheld live, that's fine. Explain that the gate just worked.", "Be clear about what FA3 already had (the reflection loop) and what FA4 added."]
   },

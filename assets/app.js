@@ -48,6 +48,29 @@
   });
   themeIcon();
 
+  /* ---------- diagrams ---------- */
+  // rows: [{label, steps: [...], note, owner, sub, set}]. A step starting with "db:" is storage, "ai:" an agent or model.
+  function chip(x) {
+    var cls = "chip", t = x;
+    if (x.indexOf("db:") === 0) { cls += " store"; t = x.slice(3); }
+    else if (x.indexOf("ai:") === 0) { cls += " agent"; t = x.slice(3); }
+    return '<span class="' + cls + '">' + t + "</span>";
+  }
+  function chartHTML(rows) {
+    return '<div class="chart">' + rows.map(function (r) {
+      return '<div class="crow' + (r.sub ? " sub" : "") + '"><div class="chead">' + (r.label ? '<span class="clabel">' + r.label + "</span>" : "") +
+        (r.owner ? '<span class="owner">' + esc(r.owner) + "</span>" : "") + '</div><div class="csteps' + (r.set ? " set" : "") + '">' +
+        r.steps.map(chip).join(r.set ? "" : '<span class="arr" aria-hidden="true">→</span>') + "</div>" +
+        (r.note ? '<div class="cnote">' + r.note + "</div>" : "") + "</div>";
+    }).join("") + "</div>";
+  }
+  // tree: [[depth, text, note]]
+  function treeHTML(items) {
+    return '<div class="tree">' + items.map(function (t) {
+      return '<div class="tnode" style="--d:' + t[0] + '"><span class="ttext">' + t[1] + "</span>" + (t[2] ? '<span class="tnote">' + t[2] + "</span>" : "") + "</div>";
+    }).join("") + "</div>";
+  }
+
   /* ---------- home ---------- */
   function renderHome() {
     setTitle("");
@@ -62,7 +85,7 @@
         (done ? '<p class="done">' + done + " of 8 sections complete</p>" : "") +
         '<a class="btn" href="#/m/' + m.id + '/1">' + (done ? "Continue" : "Start learning") + "</a></article>";
     }).join("");
-    app.innerHTML = '<main class="home"><h1>' + c.title + '</h1><p class="lead">' + c.lead + '</p><div class="cards">' + cards + "</div>" + c.overview + "</main>";
+    app.innerHTML = '<main class="home"><h1>' + c.title + '</h1><p class="lead">' + c.lead + '</p><div class="cards">' + cards + "</div>" + c.overview.replace("{{ARCH}}", chartHTML(c.arch)) + "</main>";
     window.scrollTo(0, 0);
   }
 
@@ -94,7 +117,7 @@
   };
   R.flow = function (m) {
     return "<p>Click a step to see what happens in the code.</p>" + m.flows.map(function (fl) {
-      return "<h2>" + fl.title + "</h2>" + (fl.intro ? "<p>" + fl.intro + "</p>" : "") + (fl.diagram ? '<div class="diagram">' + esc(fl.diagram) + "</div>" : "") +
+      return "<h2>" + fl.title + "</h2>" + (fl.intro ? "<p>" + fl.intro + "</p>" : "") + (fl.chart ? chartHTML(fl.chart) : "") + (fl.tree ? treeHTML(fl.tree) : "") +
         '<ol class="flow">' + fl.steps.map(function (s, i) {
           return '<li data-n="' + (i + 1) + '"><details><summary>' + s.t + (s.who ? '<span class="who">' + esc(s.who) + "</span>" : "") +
             '</summary><div class="body">' + s.d + "</div></details></li>";

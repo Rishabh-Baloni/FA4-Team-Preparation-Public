@@ -172,7 +172,7 @@ def run(self, agent, **arguments):
         ["run", "discovers by role and calls. A context variable keeps the real exception, because MCP itself only reports \"the tool failed\"."],
         ["_run", "runs the async client from synchronous code, in a worker thread if an event loop is already running."]
       ],
-      next: "AuditWorkflow, InvoiceMonitor and RagPipeline register their tools here. Member 2's ADK agents call <code>toolbox.run</code> too.",
+      next: "AuditWorkflow, InvoiceMonitor and RagPipeline register their tools here. Kunal's ADK agents call <code>toolbox.run</code> too.",
       adv: "No network port: the server uses MCP's in-memory transport, so the tools cannot be called from outside the process. Arguments are still real JSON, so the boundary is honest: a tool cannot receive a Python object by accident." },
 
     { path: "backend/workflow.py: tool registration",
@@ -183,7 +183,7 @@ def run(self, agent, **arguments):
       output: "Registered tools.",
       fns: [
         ["_data_harvester", "refuses any path outside the incoming folder before reading a file (a small safety check)."],
-        ["self._delegate", "the Translation and Reporting nodes go through A2A instead (Member 2's part). Everything else calls <code>tools.run</code> directly."]
+        ["self._delegate", "the Translation and Reporting nodes go through A2A instead (Kunal's part). Everything else calls <code>tools.run</code> directly."]
       ],
       next: "The other five tools: <code>Invoice-Watcher</code> (monitor) and the four RAG tools in rag.py, which makes 11 in total." },
 
@@ -232,7 +232,12 @@ def run(self, agent, **arguments):
 
   flows: [
     { title: "1. A new invoice, saved step by step",
-      diagram: "incoming/INV_DE_004.pdf\n   │ Invoice-Watcher (MCP) lists it → checksum → new invoice_id → file_event 'processing'\n   ▼\ngraph.invoke(state, thread_id = \"invoice-<id>\")\n   extract ─► translate ─► parse ─► apply_corrections ─► validate_data ─► validate_business ─► report ─► index ─► END\n      ▼          ▼           ▼            ▼                  ▼                 ▼              ▼        ▼\n   checkpoint saved to PostgreSQL schema \"langgraph\" after every node\n   ▼\nfile_event 'processed'",
+      chart: [
+        { label: "Find the file", steps: ["incoming/INV_DE_004.pdf", "Invoice-Watcher (MCP)", "SHA-256 checksum", "new invoice_id", "db:file_event: processing"] },
+        { label: "Run the audit on thread invoice-&lt;id&gt;", steps: ["extract", "translate", "parse", "apply_corrections", "validate_data", "validate_business", "report", "index"],
+          note: "After every step LangGraph saves a checkpoint to PostgreSQL, schema <code>langgraph</code>." },
+        { label: "Close", steps: ["db:file_event: processed"], note: "Or <code>failed</code>, with a Retry button on the dashboard." }
+      ],
       steps: [
         { t: "The monitor finds the file", who: "InvoiceMonitor.scan_once", d: "The <code>Invoice-Monitor Agent</code> role is served by the MCP tool <code>Invoice-Watcher</code>, which returns files that have not changed for a few seconds. The scan skips any it has already seen in this process." },
         { t: "Checksum and duplicate check", who: "_handle", d: "SHA-256 of the content. If this path and checksum are already recorded, skip it. If the same content was audited under another name, record a <code>duplicate</code> event pointing to that invoice. Unsupported types get an <code>unsupported</code> event." },
@@ -285,9 +290,9 @@ def run(self, agent, **arguments):
       { time: "1:40", say: "\"This progress isn't a timer. Each step announces when it starts, and finished stages are confirmed from the checkpoint. That's why it can say, for example, that translation was skipped because the invoice was already English.\"" },
       { time: "2:20", say: "\"Now the important part: a crash. Say the container dies during ERP validation. On restart, the monitor first looks for files still marked processing. It marks them failed and retries them. Retry asks the checkpointer: is there a next step? Yes, ERP validation. So we resume from exactly there. We don't redo OCR or translation, so there's no extra model cost. If there's no checkpoint, we re-ingest. If the file is gone, it fails with a clear reason.\"",
         demo: "Optional, if the lab allows: <code>docker compose restart agent</code> while a file is processing, then show it finishing. Otherwise show a failed file and press Retry." },
-      { time: "3:30", say: "\"Second topic: MCP. The brief names a tool for each agent: Invoice-Watcher, Data-Harvester, Lang-Bridge and so on. We put all 11 on one MCP server inside the agent. A node never calls a function directly. It asks MCP which tool serves its role and calls it with JSON. The same tools are used by our Google ADK agents, which Member 2 will show.\"",
+      { time: "3:30", say: "\"Second topic: MCP. The brief names a tool for each agent: Invoice-Watcher, Data-Harvester, Lang-Bridge and so on. We put all 11 on one MCP server inside the agent. A node never calls a function directly. It asks MCP which tool serves its role and calls it with JSON. The same tools are used by our Google ADK agents, which Kunal will show.\"",
         demo: "Workflows page → System architecture → the <i>MCP tool server</i> node, or open the agent API route <code>/tools</code> to show the 11 tools with their roles." },
-      { time: "4:30", say: "\"To sum up: checkpoints make each audit resumable, the monitor recovers interrupted work by itself, progress comes from real state, and MCP gives every agent one standard way to reach its tools. Next, Member 2 shows how two of those agents run on a different framework.\"" }
+      { time: "4:30", say: "\"To sum up: checkpoints make each audit resumable, the monitor recovers interrupted work by itself, progress comes from real state, and MCP gives every agent one standard way to reach its tools. Next, Kunal shows how two of those agents run on a different framework.\"" }
     ],
     tips: ["Say \"thread id\" and \"next node\" clearly. They are the two ideas the crash story hangs on.", "If the live restart demo is risky, describe it with the Retry button instead. The same <code>retry</code> method runs.", "Don't explain what LangGraph is. One sentence (\"a graph of steps with shared state\") is enough."]
   },
