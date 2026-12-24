@@ -21,7 +21,7 @@ window.FA4.members.push({
       "Show a guardrail event and RAG scores on the Observability page.",
       "State the limitations honestly."
     ],
-    note: "Say it plainly in the viva: guardrails are a safety net, not a guarantee. Pattern matching cannot catch every rewording. That is why the checks are layered: block or flag the input, check the output, and limit what the database role can do.",
+    note: "Say it plainly: guardrails are a safety net, not a guarantee, so the checks are layered. And be exact about FA3: <b>the SQL guard, the read-only run and the database roles already existed</b>. New in FA4 are the injection and figure checks, masking, checks on the meaning of SQL, fact checking and Langfuse.",
     bounds: [
       ["How a RAG answer is scored", "member3/4/5", "Ritin"],
       ["How the SQL path is chosen", "member3/4/1", "Ritin"],
@@ -488,7 +488,8 @@ cursor = conn.execute(sql)`,
         points: [
           "One read-only SELECT, audit tables only, no dangerous functions.",
           "Meaning checks, such as no sums across currencies.",
-          "READ ONLY transaction, 5 s timeout, a role that cannot write elsewhere."
+          "READ ONLY transaction, 5 s timeout, a role that cannot write elsewhere.",
+          "Say it: the guard and the roles come from FA3. The meaning checks are new."
         ],
         say: "\"A model may write SQL, but we never trust it. It must be one SELECT on allowed tables, it must make sense, and it runs in a read-only transaction with a five-second limit.\""
       },
@@ -681,6 +682,13 @@ cursor = conn.execute(sql)`,
     ],
     [
       "R",
+      "Which of your protections already existed in FA3?",
+      "The SQL guard, the read-only transaction with a timeout, and the separate database roles.",
+      "FA4 added injection checks, figure checks, masking, checks on the meaning of SQL, fact checking and Langfuse.",
+      ["Then why present the SQL guard?", "It is one of the layers. The FA4 checks only make sense when you see what they sit on top of."]
+    ],
+    [
+      "R",
       "Why call this Responsible AI?",
       "It covers safety, privacy, transparency and human control in one design.",
       "Checks for safety, masking for privacy, traces and shown scores for transparency, and a person makes the final decision."
@@ -730,7 +738,8 @@ cursor = conn.execute(sql)`,
       "Calling the guardrails a guarantee.",
       "Saying invoice text is always sent to Langfuse.",
       "Saying the system rejects invoices by itself.",
-      "Forgetting that the database layer is separate from the text checks."
+      "Forgetting that the database layer is separate from the text checks.",
+      "Saying the SQL guard or the database roles are new in FA4. FA3 had both."
     ],
     numbers: [
       "SQL: LIMIT 50 default, max 200 rows, 5 s timeout",
@@ -745,16 +754,17 @@ cursor = conn.execute(sql)`,
   pkey: "member4.v2",
   migrate: true,
   compare: [
-    ["Guardrails", "None", "Injection checks, figure checks and masking in <code>guardrails.py</code>", "Confirm", ""],
+    ["Injection checks and masking", "None", "<code>guardrails.py</code>: questions, documents, chunks, logs and traces", "Confirm", ""],
+    ["Figure checks", "Translation confidence used an English-word check only", "Lost or invented figures are detected", "Confirm", ""],
     [
-      "SQL safety",
-      "A simpler SQL answer path",
-      "<code>validate_select</code>, table allow-list, read-only run",
-      "Confirm",
-      "Checks on meaning, such as no sums across currencies"
+      "SQL guard and read-only run",
+      "Already present: <code>validate_select</code>, table allow-list, 5 s read-only transaction",
+      "Kept",
+      "FA3 base",
+      "New: checks on meaning, such as no sums across currencies"
     ],
     ["Answer verification", "None", "Numbers compared with rows and facts (<code>facts.py</code>)", "Extra", ""],
-    ["Database permissions", "No separate roles recorded", "<code>agent_svc</code>, <code>erp_svc</code>, <code>ui_svc</code>", "Extra", "Least privilege"],
+    ["Database roles", "Already present: agent role, <code>erp_svc</code>, <code>ui_svc</code>", "Kept", "FA3 base", ""],
     ["Tracing", "None", "Langfuse traces, spans, tokens, cost and RAG scores", "Confirm", "Observability page and Execution explorer"]
   ],
   demo: {

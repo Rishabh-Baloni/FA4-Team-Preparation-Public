@@ -186,8 +186,8 @@
     }).join("") + "</div>";
   }
   R.compare = function (m) {
-    return "<p>Say precisely what is new. Claiming FA3 work as FA4 is the easiest mistake to catch.</p>" + compareHTML(m.compare) +
-      '<div class="note warn"><b>Check in the brief</b> means the change is in the FA4 code, but this guide does not record whether the FA4 PDF asks for it. Read that line in the PDF before you call it a requirement. <a href="#/shared/checks">How to check the FA3 baseline →</a></div>';
+    return "<p>Say precisely what is new. The FA3 column was checked against our FA3 code walkthrough documents.</p>" + compareHTML(m.compare) +
+      '<div class="note warn"><b>Check in the brief</b> means the change is in the FA4 code, but this guide does not record whether the FA4 PDF asks for it. Read that line in the PDF before you call it a requirement. <a href="#/shared/baseline">Shared parts and final checks →</a></div>';
   };
 
   R.demo = function (m) {
@@ -292,7 +292,7 @@
       ["storage", "PostgreSQL, Qdrant and Redis", table(["Store", "Holds", "Why"], S.stores)],
       ["erp", "The mock ERP boundary", "<p>The ERP stands in for a company's real purchasing system. It is a separate FastAPI service with purchase orders, vendors and SKUs. The audit reaches it only over HTTP, through the <code>Business-Validation</code> tool. It was built in FA3 and did not change.</p>"],
       ["review", "Human review", "<p>Findings lead to a recommendation: approve, review or reject. A flagged invoice waits in the Review Queue. A reviewer corrects values and runs the checks again, up to 3 times, or recommends rejection. The final decision is always a person's. Overriding a recommendation needs a reason.</p><p>Each re-validation has its own thread, <code>invoice-&lt;id&gt;-run-&lt;n&gt;</code>, so earlier runs stay readable.</p>"],
-      ["recovery", "Checkpointing and recovery", '<div class="note warn">Supporting knowledge. Do not present checkpointing as a new FA4 contribution.</div>' + flowSection(S.flows.recovery, "h3") + deep("saver", "Code: where checkpoints are stored") + deep("monitor", "Code: folder monitor and recovery") + flowSection(S.flows.progress, "h3") + deep("progress", "Code: live progress") + deep("steps", "Code: live steps for questions")],
+      ["recovery", "Checkpointing and recovery", '<div class="note warn">All of this was already in FA3. The one FA4 change is that the saver now builds on LangGraph\'s official <code>PostgresSaver</code>.</div>' + flowSection(S.flows.recovery, "h3") + deep("saver", "Code: where checkpoints are stored") + deep("monitor", "Code: folder monitor and recovery") + flowSection(S.flows.progress, "h3") + deep("progress", "Code: live progress") + deep("steps", "Code: live steps for questions")],
       ["baseline", "FA3 and FA4: shared parts", compareHTML(S.compare)],
       ["checks", "Assessment criteria and final checks", '<div class="note warn"><b>Official criteria:</b> read them in the FA4 PDF. They are not copied here, because this site is public and the wording must be exact.</div><h3>Run these before the evaluation</h3>' + table(["Check", "How", "You should see"], S.checks) + "<h3>Settle an FA3 or FA4 question from Git</h3><p>Run these in the Invoice Auditor repository.</p>" + S.git.map(function (g) { return "<h4>" + g[0] + "</h4><pre><code>" + esc(g[1]) + "</code></pre>"; }).join("")],
       ["confused", "Often confused", pairs(S.confused)],

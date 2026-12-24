@@ -30,7 +30,7 @@ window.FA4.members.push({
       ["What the RAG tools do with the text", "member3/4/4", "Ritin"],
       ["Injection checks inside tools", "member4/4/1", "Udit"]
     ],
-    note: "Be exact about the transport. Our MCP server is <b>in-process</b>, with no network port. It uses the real MCP client and server, but it is not a separate service."
+    note: "Be exact about the transport. Our MCP server is <b>in-process</b>, with no network port. And be exact about FA3: the personas, the templates and <code>messages()</code> were already there. MCP is the new part."
   },
   concepts: [
     {
@@ -188,7 +188,7 @@ window.FA4.members.push({
           tech: "**values",
           d: "<p>For translation: the source language and one chunk of text. For a RAG retry: also the guidance for the weakest score. For a SQL repair: also the previous error.</p>"
         },
-        { t: "Fill in the template", tech: "render · missing values become empty strings" },
+        { t: "Fill in the template", tech: "render · a value of None becomes empty text" },
         { t: "Combine both messages", tech: "messages(persona, template, **values)" },
         { end: "[system message, user message]", sub: "passed to the LiteLLM gateway (Ritin)" }
       ]
@@ -324,7 +324,7 @@ def run(self, agent, **arguments):
       example: "<p><code>messages(\"translator\", \"translate\", source_language=\"German\", text=chunk)</code> → system: the translator persona; user: the translate template with the language and text filled in.</p>",
       input: "Values such as <code>$source_language</code> and <code>$text</code>.",
       output: "A message list for the gateway.",
-      fns: [["render", "missing values become empty strings, and the result is trimmed."]],
+      fns: [["render", "a value of <code>None</code> becomes empty text, and the result is trimmed."]],
       takeaway: "Persona = who the model is. Template = what it must do now. Both are reviewed without touching Python, and start-up checks that they load.",
       fails: "Start-up checks that both files load. A missing file stops the application."
     },
@@ -343,17 +343,30 @@ def run(self, agent, **arguments):
       output: "A list with one system and one user message.",
       fns: [
         ["messages", "used by the translator, the router, the SQL writer, the RAG agents and the evaluator's fallback judge."],
-        ["render", "a missing value becomes an empty string."]
+        ["render", "a value of <code>None</code> becomes empty text."]
       ],
       takeaway: "Fixed wording in YAML, changing data in code, joined in one function.",
-      fails: "A forgotten value does not raise an error. The gap is left empty, so a misspelt name is easy to miss. This is a limitation."
+      fails: "In FA3, a template gap with no value at all raises a <code>KeyError</code>, so the mistake shows up during development. Check that <code>render</code> still does this in FA4."
     }
   ],
   compare: [
-    ["Tools", "Plain Python functions, called directly", "11 tools on one MCP server", "Required", ""],
+    ["Tools", "Python functions called directly from the graph nodes", "11 tools on one MCP server", "Required", ""],
     ["Tool discovery", "None", "Client lists the tools and matches the role on each call", "Confirm", ""],
-    ["RAG steps as tools", "Steps in the RAG graph", "Same agents, published as four MCP tools", "Confirm", ""],
-    ["Prompts", "Not in YAML templates", "<code>personas.yaml</code> and 13 templates in <code>prompts.yaml</code>", "Confirm", ""],
+    ["RAG steps as tools", "Nodes of the RAG graph, called directly", "Same agents, published as four MCP tools", "Confirm", ""],
+    [
+      "Personas and templates in YAML",
+      "Already present: <code>personas.yaml</code>, <code>prompts.yaml</code>, <code>messages()</code>",
+      "Kept. There are now 13 templates",
+      "FA3 base",
+      ""
+    ],
+    [
+      "Prompts that change with earlier results",
+      "SQL repair with the last error, query rewriting with the evaluator's feedback",
+      "Also answer guidance for a weak answer, and chat history for the router",
+      "Confirm",
+      ""
+    ],
     ["Original exceptions kept", "Not applicable", "A context variable carries the real exception through MCP", "Extra", "Clearer failure reasons"]
   ],
   demo: {
@@ -562,9 +575,16 @@ def run(self, agent, **arguments):
     ],
     [
       "L",
-      "What happens if a template value is missing?",
-      "The gap becomes an empty string and no error is raised.",
-      "A misspelt placeholder is therefore easy to miss. A stricter check would be a sensible improvement."
+      "What happens if a template value is empty?",
+      "A value of <code>None</code> becomes empty text.",
+      "That lets one template serve both the first attempt and a retry: the guidance is simply empty the first time."
+    ],
+    [
+      "R",
+      "Were the YAML prompts new in FA4?",
+      "No. FA3 already had the personas, the templates and the <code>messages()</code> helper.",
+      "FA4 kept them and moved the work behind MCP tools. Prompts now also carry answer guidance on a retry and the chat history for the router.",
+      ["So what is your main FA4 topic?", "MCP: publishing the tools, discovering them by role, and calling them through one standard interface."]
     ],
     [
       "L",
@@ -612,7 +632,7 @@ def run(self, agent, **arguments):
       "Saying MCP runs on a network port.",
       "Saying the model chooses the tool. Our code matches the role.",
       "Explaining A2A again instead of pointing to Rishabh.",
-      "Calling the prompts hard-coded, or saying they are generated by a model."
+      "Saying the YAML prompts are new in FA4. FA3 had them."
     ],
     numbers: ["11 MCP tools (6 + 1 + 4)", "13 prompt templates, 2 YAML files", "<code>mcp_tools.py</code> is 111 lines"]
   }

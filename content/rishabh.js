@@ -382,7 +382,7 @@ if lost := figures_not_in(text, translated):   # a translation must not change t
   compare: [
     [
       "Agents in a second framework",
-      "Translation and reporting were plain Python functions",
+      "Translation and reporting ran directly inside the LangGraph nodes",
       "Both run as Google ADK agents (<code>McpToolAgent</code>)",
       "Required",
       ""
@@ -432,7 +432,7 @@ if lost := figures_not_in(text, translated):   # a translation must not change t
         time: "0:00–0:50",
         topic: "Opening",
         points: ["An invoice audit is a LangGraph workflow.", "FA4 adds a second framework and a standard way for agents to talk."],
-        say: "\"Our Invoice Auditor runs each invoice through a LangGraph workflow. In FA3, translation and reporting were plain functions. In FA4 they are agents built with Google ADK, and the workflow talks to them over A2A. I'll show how they are built and how they communicate.\""
+        say: "\"Our Invoice Auditor runs each invoice through a LangGraph workflow. In FA3, translation and reporting ran directly inside that workflow. In FA4 they are agents built with Google ADK, and the workflow talks to them over A2A. I'll show how they are built and how they communicate.\""
       },
       {
         time: "0:50–2:10",
@@ -689,7 +689,7 @@ if lost := figures_not_in(text, translated):   # a translation must not change t
       "Saying the ADK agents reason with a model.",
       "Saying the A2A servers are reachable from outside.",
       "Mixing up A2A (agent → agent) and MCP (agent → tool).",
-      "Presenting checkpointing as a new FA4 contribution of yours."
+      "Presenting the audit graph, checkpointing or resume as new. All three were in FA3."
     ],
     numbers: ["2 ADK agents, ports 8010 and 8011", "1 skill per card", "30 s start-up wait", "20 ADK sessions kept"]
   }

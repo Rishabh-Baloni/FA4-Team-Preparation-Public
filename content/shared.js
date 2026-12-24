@@ -340,15 +340,19 @@ def retry(self, event_id):
   ],
   compare: [
     ["ERP service and <code>rules.yaml</code>", "Present", "Unchanged", "FA3 base", ""],
-    ["Extraction, validation rules, report writing", "Present", "Kept, now steps of the audit graph", "FA3 base", ""],
+    ["Extraction, validation rules, report writing", "Present", "Kept, with figure checks added to reports", "FA3 base", ""],
+    ["Audit graph in LangGraph", "Already present, with the same steps", "Kept. Two steps now call ADK agents", "FA3 base", ""],
     [
-      "PostgreSQL checkpointing",
-      "<b>To settle:</b> the team treats it as FA3, but earlier notes on this site called it new",
-      "Checkpoint after every step, resume after a crash",
-      "Confirm",
-      "Do not claim it as an FA4 contribution"
+      "Checkpointing, resume and recovery",
+      "Already present, with our own saver class",
+      "Now built on LangGraph's official <code>PostgresSaver</code>",
+      "FA3 base",
+      ""
     ],
-    ["Live progress and folder monitor", "None recorded", "<code>timeline.py</code>, <code>steps.py</code>, <code>InvoiceMonitor</code>", "Extra", ""]
+    ["Folder monitor, duplicates, retry", "Already present", "Kept. The file list comes from an MCP tool", "FA3 base", ""],
+    ["Review with up to 3 attempts, human decision", "Already present", "Kept", "FA3 base", ""],
+    ["Six containers and database roles", "Already present", "Kept", "FA3 base", ""],
+    ["Live progress", "File status only", "<code>timeline.py</code> and <code>steps.py</code>", "Extra", ""]
   ],
   checks: [
     ["All six containers are running", "<code>docker compose ps</code>", "Six services, the ones with health checks healthy"],
@@ -365,7 +369,6 @@ def retry(self, event_id):
       "When did a file first appear?",
       "git log --diff-filter=A --format='%h %ad %s' --date=short -- backend/a2a_agents.py backend/mcp_tools.py backend/guardrails.py"
     ],
-    ["Did FA3 already have checkpointing?", "git log --reverse --format='%h %ad %s' --date=short -S'PostgresSaver' -- ."],
     ["What changed in RAG since FA3?", "git diff <last FA3 commit>..HEAD --stat -- backend/rag.py backend/query.py"]
   ],
   viva: [

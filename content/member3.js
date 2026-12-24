@@ -15,7 +15,7 @@ window.FA4.members.push({
       ["Model roles", "Translation, RAG, reasoning and vision."],
       ["SQL or RAG routing", "How each question is answered."],
       ["Invoice references and follow-ups", "Which invoice the user means, without guessing."],
-      ["Aimed retries and withholding", "What FA4 changed in the reflection loop."]
+      ["Aimed retries and withholding", "What FA4 changed in the FA3 reflection loop."]
     ],
     goals: [
       "Explain what LiteLLM gives us and what a model role is.",
@@ -30,7 +30,7 @@ window.FA4.members.push({
       ["How model-written SQL is made safe", "member4/4/2", "Udit"],
       ["How scores are recorded in Langfuse", "member4/3", "Udit"]
     ],
-    note: "Start with this sentence: \"<b>Agentic RAG, the RAG Triad, the 0.7 threshold and three retries were already in FA3.</b> In FA4 we changed how models are reached, how questions are routed, and how a retry is aimed.\" Then spend your time on the second part."
+    note: "Start with this sentence: \"<b>Agentic RAG, the RAG Triad, the 0.7 threshold and three retries were already in FA3.</b> FA3 also had a router between RAG and guarded SQL. In FA4 we moved every model behind LiteLLM, resolve invoices before routing, added more routes, aim each retry, and withhold answers that fail.\" Then spend your time on the second part."
   },
   concepts: [
     {
@@ -100,7 +100,7 @@ window.FA4.members.push({
       name: "Aimed retry",
       what: "A retry that changes what failed, based on the weakest score.",
       why: "Repeating the same attempt wastes time and tends to fail again.",
-      how: "<code>_rewrite</code> and <code>RETRY_GUIDANCE</code>. Weak search → new query. Weak answer → new instructions. top-k grows by 3.",
+      how: "<code>_rewrite</code> and <code>RETRY_GUIDANCE</code>. FA3 always rewrote the query and widened top-k by 3. FA4 rewrites it only when the search was weakest. Otherwise it changes the answer instructions.",
       ex: "Context relevance 0.45 is the lowest score, so the search query is rewritten."
     },
     {
@@ -547,19 +547,38 @@ def _route_after_reflection(self, state):
     }
   ],
   compare: [
-    ["Agentic RAG loop", "Retrieve, augment, generate, reflect", "Kept", "FA3 base", ""],
-    ["RAG Triad, 0.7 threshold, 3 retries", "Already present", "Kept", "FA3 base", ""],
-    ["Model access", "LangChain provider classes called directly", "One LiteLLM gateway with four roles", "Confirm", "Redis cache for repeated prompts"],
-    ["Retry behaviour", "Retries existed", "Aimed at the weakest score, with wider top-k", "Confirm", ""],
-    ["Data questions", "Simple structured SQL answers", "Router plus guarded text-to-SQL", "Confirm", "Answers checked against verified facts"],
+    ["RAG loop, triad, 0.7 threshold, 3 retries", "Already present", "Kept", "FA3 base", ""],
+    ["Payload filters and reranking", "Already present", "Kept", "FA3 base", ""],
     [
-      "Invoice references and follow-ups",
-      "None recorded",
-      "Resolved from the database; unclear follow-ups are asked back",
+      "Model gateway",
+      "<code>LlmGateway</code> with three roles, using LangChain's Bedrock and Groq classes, with a Redis cache",
+      "The same gateway now calls LiteLLM",
       "Confirm",
+      "A fourth role: vision"
+    ],
+    ["Retry behaviour", "Always rewrote the query and widened top-k", "Weak answers get new instructions instead of a new query", "Confirm", ""],
+    ["Failed answers", "Best attempt returned, marked not accepted", "Text is withheld. Sources and scores are shown", "Confirm", ""],
+    [
+      "SQL or RAG router",
+      "Already present, with keyword rules as fallback",
+      "Adds general, clarify, both and out-of-scope routes",
+      "FA3 base",
       "Comparison of two invoices"
     ],
-    ["Retrieval", "Vector search", "Payload filters, injected lines removed", "Extra", ""],
+    [
+      "Model-written SQL",
+      "Already present, with a guard and one repair",
+      "Answers also checked against rows and verified facts",
+      "FA3 base",
+      "Checks on the meaning of a query"
+    ],
+    [
+      "Invoice references",
+      "Router model named the invoice, then the database was searched",
+      "Resolved from the question before routing; unclear ones are asked back",
+      "Confirm",
+      "Follow-up questions"
+    ],
     ["Scanned invoices", "OCR", "Vision model as a second opinion", "Extra", "Never used as a value"]
   ],
   demo: {
@@ -597,13 +616,13 @@ def _route_after_reflection(self, state):
       {
         time: "12:00–12:20",
         topic: "What FA3 already had",
-        points: ["The RAG loop, the triad, the threshold and the retries."],
-        say: "\"To be clear, agentic RAG with a quality threshold was already in FA3. Here is what we changed.\""
+        points: ["The RAG loop, triad, threshold and retries.", "A router between RAG and guarded SQL."],
+        say: "\"To be clear, FA3 already had agentic RAG with a quality threshold, and a router between SQL and RAG. Here is what we changed.\""
       },
       {
         time: "12:20–13:20",
         topic: "Which invoice, then which method",
-        points: ["References are looked up in the database.", "Router: SQL for exact data, RAG for reasons."],
+        points: ["New: invoices are resolved before routing, and unclear ones are asked back.", "New: comparison, general and clarify routes next to SQL and RAG."],
         say: "\"First we work out which invoice you mean, by looking it up. Then a router decides: numbers come from SQL, reasons come from the reports.\""
       },
       {
@@ -662,9 +681,9 @@ def _route_after_reflection(self, state):
     [
       "R",
       "Agentic RAG was already in FA3. What did you add?",
-      "Routing, reference resolution, guarded SQL, aimed retries, filters and the LiteLLM gateway underneath.",
-      "The loop, the triad, the 0.7 threshold and the three retries are FA3 and stayed.",
-      ["Which of these matters most?", "Routing and references. A perfect RAG answer about the wrong invoice is still wrong."]
+      "LiteLLM under the gateway, a vision role, invoice resolution before routing, more routes, guidance for weak answers, and withholding.",
+      "FA3 already had the loop, the triad, the 0.7 threshold, three retries with a rewritten query and wider top-k, payload filters, and a router to guarded SQL.",
+      ["Which change matters most?", "Withholding. FA3 returned its best attempt even when it failed, marked as not accepted. FA4 does not show that text."]
     ],
     ["I", "How many attempts can a RAG question take?", "Up to 4: the first plus 3 retries.", "It stops early as soon as an average is above 0.7."],
     [
@@ -782,8 +801,8 @@ def _route_after_reflection(self, state):
   ],
   rev: {
     essentials: [
-      "FA3 already had: RAG loop, triad, threshold 0.7, 3 retries.",
-      "FA4 added: gateway, router, references, guarded SQL, aimed retries, filters.",
+      "FA3 already had: RAG loop, triad, 0.7, 3 retries, query rewriting, filters, SQL/RAG router, SQL guard.",
+      "FA4 added: LiteLLM, vision role, resolving invoices first, compare and clarify routes, answer guidance, withholding.",
       "Gateway: 4 roles, <code>&lt;provider&gt;/&lt;model&gt;</code>, Bedrock or Groq.",
       "Question graph: resolve → compare | clarify | route → SQL | RAG | general.",
       "Accept if the average is <b>above</b> 0.7. Up to 4 attempts.",
@@ -814,7 +833,7 @@ def _route_after_reflection(self, state):
       "Saying the router chooses invoice ids.",
       "Saying the threshold is \"0.7 or more\". It is strictly above 0.7.",
       "Saying 3 attempts. It is 3 retries, 4 attempts.",
-      "Saying FA3 had the gateway. FA3 called provider classes directly."
+      "Saying the router, the SQL path or the model gateway class is new. FA3 had all three. LiteLLM underneath is new."
     ],
     numbers: [
       "4 model roles",
